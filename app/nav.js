@@ -15,10 +15,11 @@ const LINKS = [
 export default function Nav() {
   const path = usePathname().replace(/\/+$/, "") || "/";
   return (
-    <nav className="nav" aria-label="套餐实验室导航">
+    <details className="business-index"><summary>工具导航</summary><nav className="nav" aria-label="套餐实验室导航">
       {LINKS.map(([href, label]) => (
         <Link
           key={href}
+          onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}
           href={href}
           data-active={path === href}
           aria-current={path === href ? "page" : undefined}
@@ -26,6 +27,6 @@ export default function Nav() {
           {label}
         </Link>
       ))}
-    </nav>
+    </nav></details>
   );
 }

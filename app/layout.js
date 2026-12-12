@@ -11,6 +11,7 @@ import ExportReceipt from "@/components/export-receipt";
 import "./demo-help.css";
 import "./input-basis.css";
 import "./operating-ledger.css";
+import "./trial-receipt.css";
 import Nav from "./nav";
 import Link from "next/link";
 
@@ -33,13 +34,12 @@ export default function RootLayout({ children }) {
             <Nav />
           </div>
         </header>
-        <BundleHelp/>
         <main className="wrap">{children}</main>
+        <BundleHelp/>
         <ExportReceipt/>
         <footer className="wrap foot">
           内置订单为合成；手工或CSV基线仍需核实。所有收益数字是条件估算，不是业务预测。
           口径与默认值来源见「方法与假设」。{" "}
-          <a href="https://andyzhang666666.github.io/works/#project-bundle">返回作品集</a> ·{" "}
           <a href="https://github.com/AndyZhang666666/bundle-lab">查看源码</a>
         </footer>
       </body>

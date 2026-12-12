@@ -6,6 +6,8 @@ import { setAdoption, downloadText } from '@/lib/scenario';
 import { MANUAL_KEY, SOURCE_KEY, initialManual, manualBundle, decodeManual, copyToManual, assumptionReport, assumptionMarkdown } from '@/lib/manual-scenario';
 import { strategyToManual } from '@/lib/strategies';
 import { readProtectedDraft, writeProtectedDraft } from '@/lib/draft-guard';
+import TrialReceipt from './trial-receipt';
+import {SAMPLE_KEY} from '@/lib/public-receipt';
 import useScenario from '@/components/use-scenario';
 import { ScenarioBars } from '@/components/charts';
 import MarginBridge from '@/components/margin-bridge';
@@ -30,11 +32,6 @@ export default function Simulator({ bundles }) {
   const builtin = useScenario(bundles), [source, setSource] = useState('builtin'), [manual, setManual] = useState(initialManual), [ready, setReady] = useState(false), [manualWriteLocked, setManualWriteLocked] = useState(false), [storage, setStorage] = useState(''), [feedback, setFeedback] = useState(''), [invalid, setInvalid] = useState({}), [inputEpoch, setInputEpoch] = useState(0);
   const [trapOpen,setTrapOpen]=useState(false);
   const [aboveThreshold,setAboveThreshold]=useState(false);
-  const [linkedRate,setLinkedRate]=useState(null);
-  useEffect(()=>{
-    const value=new URLSearchParams(window.location.search).get('adoption');
-    if(value && /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(value)){setLinkedRate(Number(value));setTrapOpen(true);}
-  },[]);
   const [validationPlans,setValidationPlans]=useState([]),[redemptionEpoch,setRedemptionEpoch]=useState(0);
   const [csvDraft,setCsvDraft]=useState(null),[csvLocked,setCsvLocked]=useState(false);
   const [counts,setCounts,countStatus]=useTabDraft('baseline-counts',EMPTY_COUNTS);
@@ -66,7 +63,7 @@ export default function Simulator({ bundles }) {
   const canReplay=threshold!=null && threshold>0 && threshold<1;
   const trapRate=canReplay?Math.max(0,Math.floor(threshold*500)/1000):0;
   const upperRate=canReplay?Math.min(1,threshold+(1-threshold)*.15):0;
-  const previewRate=linkedRate??(aboveThreshold?upperRate:trapRate);
+  const previewRate=aboveThreshold?upperRate:trapRate;
   const trapResult=trapOpen&&canReplay?simulateStats(trapBundle,{...trapBase, adoption:setAdoption(trapBase.adoption,'neutral',previewRate)}).scenarios.neutral:null;
   useEffect(()=>{
     if(!trapResult){document.dispatchEvent(new CustomEvent('demo-insight',{detail:null}));return;}
@@ -79,17 +76,26 @@ export default function Simulator({ bundles }) {
   },[previewRate,trapResult?.addedMargin,trapResult?.existingLoss,trapResult?.marginLift]);
 
   return <>
+    <TrialReceipt bundle={bundles.find(b=>b.key===SAMPLE_KEY)} onAdopt={values=>{
+      builtin.setScenario(prior=>({...prior,...values,compareKeys:prior.compareKeys}));
+      changeSource('builtin');setTrapOpen(false);
+      setFeedback('已带入试算条件。下方为内置工作台，可继续调整、比较和导出。');
+      requestAnimationFrame(()=>{const section=document.getElementById('full-ledger');section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});});
+    }}/>
+    <header className="ledger-intro" id="full-ledger" tabIndex={-1}>
+      <h2>完整工作台</h2><p>内置订单、自建商品或 CSV。这里保留你自己的输入，试算不会自动写入。</p>
+    </header>
     <section className="trap-entry"><div><strong>销量增加，套餐还会亏吗？</strong><p>{currentCrossable?'用当前成本和折扣，试一次低采纳率。':'当前条件没有可跨越的平衡点，可用独立示例试算。'}</p></div>
-    {canReplay&&<button className="btn" aria-expanded={trapOpen} onClick={()=>{setLinkedRate(null);setAboveThreshold(false);setTrapOpen(!trapOpen);}}>{trapOpen?'收起预演':'试一次盈利陷阱 →'}</button>}
-    {trapResult&&<div className="trap-ledger" data-profit={trapResult.marginLift>0} role="status"><p>{currentCrossable?'当前算例预演':'独立示例'} · 采纳率 {pct(previewRate)}，平衡点 {pct(threshold)}</p><strong>每 100 覆盖单净增毛利 {yuan(trapResult.marginLift*100)}</strong><p>{linkedRate!==null?'链接带入的采纳率，仅作预演。':''}每 100 个覆盖订单，新增贡献 {yuan(trapResult.addedMargin*100)}，既有顾客让利 {yuan(trapResult.existingLoss*100)}。只有新增贡献超过让利，净毛利才转正。</p><BreakEvenMeter current={previewRate} threshold={threshold}/><button className="btn" onClick={()=>{setLinkedRate(null);setAboveThreshold(previewRate<=threshold);}}>{previewRate>threshold?'回到低采纳率':'跨过平衡点 →'}</button><MarginBridge result={trapResult}/>{currentCrossable&&<button className="btn" onClick={()=>{set(p=>({...p,adoption:setAdoption(p.adoption,'neutral',previewRate)}));setInputEpoch(v=>v+1);setTrapOpen(false);}}>应用到当前输入</button>}</div>}</section>
+    {canReplay&&<button className="btn" aria-expanded={trapOpen} onClick={()=>{setAboveThreshold(false);setTrapOpen(!trapOpen);}}>{trapOpen?'收起预演':'试一次盈利陷阱 →'}</button>}
+    {trapResult&&<div className="trap-ledger" data-profit={trapResult.marginLift>0} role="status"><p>{currentCrossable?'当前算例预演':'独立示例'} · 采纳率 {pct(previewRate)}，平衡点 {pct(threshold)}</p><strong>每 100 覆盖单净增毛利 {yuan(trapResult.marginLift*100)}</strong><p>每 100 个覆盖订单，新增贡献 {yuan(trapResult.addedMargin*100)}，既有顾客让利 {yuan(trapResult.existingLoss*100)}。只有新增贡献超过让利，净毛利才转正。</p><BreakEvenMeter current={previewRate} threshold={threshold}/><button className="btn" onClick={()=>{setAboveThreshold(previewRate<=threshold);}}>{previewRate>threshold?'回到低采纳率':'跨过平衡点 →'}</button><MarginBridge result={trapResult}/>{currentCrossable&&<button className="btn" onClick={()=>{set(p=>({...p,adoption:setAdoption(p.adoption,'neutral',previewRate)}));setInputEpoch(v=>v+1);setTrapOpen(false);}}>应用到当前输入</button>}</div>}</section>
     <p className="scenario-feedback" role="status">{feedback || storage || builtin.notice}</p>
     {(builtin.writeLocked||manualWriteLocked||csvLocked)&&<div className="draft-recovery" role="group" aria-label="恢复草稿自动保存"><p>检测到无法恢复的旧草稿，当前计算和导出可用。只有点击对应按钮，才会用本页输入替换该来源的旧值。</p>{builtin.writeLocked&&<button className="btn" onClick={()=>builtin.resumeSaving()}>用当前内置输入替换旧草稿并恢复保存</button>}{manualWriteLocked&&<button className="btn" onClick={()=>{setManualWriteLocked(false);setStorage('已选择用当前有效自建输入替换旧草稿。');}}>用当前自建输入替换旧草稿并恢复保存</button>}{csvLocked&&(csvDraft?<button className="btn" onClick={()=>setCsvLocked(false)}>用当前CSV基线替换旧值并恢复保存</button>:<p>旧CSV基线无法恢复，原值仍保留；重新导入有效基线后，再明确确认是否替换。</p>)}</div>}
     <a className="scenario-result-jump" href="#scenario-result">{n ? <>当前中档增量毛利 <strong>{yuan(n.marginLift * 100)}</strong> / 100覆盖单</> : '输入补全后可查看增量账本'}<span>查看账本 ↓</span></a>
     <div className="grid g2 sim-work">
       <section className="card scenario-input" id="scenario-input" aria-labelledby="scenario-input-title">
         <div className="section-title"><div><p className="desk-eyebrow">搭一组条件</p><h2 id="scenario-input-title" className="sub">卖什么，优惠多少？</h2></div><button className="btn" onClick={() => { setFeedback(''); setInvalid({}); setInputEpoch(v => v + 1); if(isCsv)changeSource('manual');else if (isManual) setManual(initialManual()); else builtin.reset(); }}>{isCsv?'回到手工算例':'恢复本来源默认'}</button></div>
-        <fieldset className="scenario-source"><legend>从哪里开始</legend><label><input type="radio" name="scenario-source" value="builtin" checked={source==='builtin'} onChange={() => changeSource('builtin')} />内置订单</label><label><input type="radio" name="scenario-source" value="manual" checked={isManual} onChange={() => changeSource('manual')} />我的算例</label><label><input type="radio" name="scenario-source" value="csv" checked={isCsv} disabled={!csvDraft} onChange={()=>changeSource('csv')}/>CSV基线</label></fieldset><details className="source-method"><summary>导入CSV或核实输入来源</summary><CsvBaseline assumptions={s} ready={ready} onApply={draft=>{setCsvDraft(draft);changeSource('csv');setFeedback('已应用独立CSV构成基线；手工草稿和保存方案保持不变。');}}/>
-        <p className="small source-origin">{isCustom ? sourceLabel : '合成订单 · 非真实经营记录'}。本页结果均为条件推演。</p>
+        <fieldset className="scenario-source"><legend>从哪里开始</legend><label><input type="radio" name="scenario-source" value="builtin" checked={source==='builtin'} onChange={() => changeSource('builtin')} />内置订单</label><label><input type="radio" name="scenario-source" value="manual" checked={isManual} onChange={() => changeSource('manual')} />我的算例</label><label><input type="radio" name="scenario-source" value="csv" checked={isCsv} disabled={!csvDraft} onChange={()=>changeSource('csv')}/>CSV基线</label></fieldset><CsvBaseline assumptions={s} ready={ready} onApply={draft=>{setCsvDraft(draft);changeSource('csv');setFeedback('已应用独立CSV构成基线；手工草稿和保存方案保持不变。');}}/>
+        <details className="source-method"><summary>核实输入来源</summary><p className="small source-origin">{isCustom ? sourceLabel : '合成订单 · 非真实经营记录'}。本页结果均为条件推演。</p>
         <InputBasis kind={isCsv?'csv':isManual?'manual':'builtin'}/></details>
         {isCsv&&<div className="csv-active-baseline"><p>导入 {s.baseline.totalOrders} 单，覆盖 {s.baseline.coveredOrders} 单，已买齐 {s.baseline.fullOrders} 单。以下商品与人群来自确认过的CSV构成，不代表行为采纳。</p><button className="text-action" onClick={()=>{setManual({...s,baseline:undefined,provenance:'从CSV基线复制后手动修改；原CSV基线保留'});changeSource('manual');}}>复制为可编辑的手工算例</button></div>}
         {isCustom ? <>
