@@ -559,13 +559,46 @@ const labels = new Map(Object.entries({
  "用内置假设查看建议 →": "View suggestions using these assumptions →",
  "订单分析与组合发现 →": "Explore orders & bundles →"
 }));
+// Labels belong to controls and authored notes, never source text or imported material.
+for(const [zh,en] of Object.entries({
+  "工具导航": "Tools",
+  "套餐实验室导航": "Bundle Lab navigation",
+  "完整工作台": "Full worksheet",
+  "内置订单、自建商品或 CSV。这里保留你自己的输入，试算不会自动写入。": "Start with demo orders, your own items or CSV. Trial edits stay separate until you apply them.",
+  "销量增加，套餐还会亏吗？": "Can more sales lose money?",
+  "当前中档增量毛利": "Medium adoption · net change",
+  "查看账本 ↓": "View ledger ↓",
+  "搭一组条件": "Assumptions",
+  "卖什么，优惠多少？": "What goes in the offer?",
+  "恢复本来源默认": "Reset source",
+  "从哪里开始": "Choose a source",
+  "内置订单": "Demo orders",
+  "我的算例": "My example",
+  "从自己的订单建立基线": "Build a baseline from orders",
+  "核实输入来源": "Check input sources",
+  "原本已买齐": "Already buying both",
+  "食材成本": "Food cost",
+  "既有者领折扣": "Existing buyers redeeming discount",
+  "核实领折扣率与触达方式": "Check redemption and reach",
+  "核实人群、成本与让利": "Check segments, costs and discounts",
+  "采纳率的不确定范围": "Adoption range",
+  "已准备本机假设，结果按当前模型计算。": "Local assumptions ready. Results are simulated.",
+  "优惠幅度": "Discount",
+  "选择组合": "Choose bundle",
+  "临界采纳率": "Break-even adoption",
+  "上一项": "Previous",
+  "净增毛利": "Incremental gross margin",
+  "假设卡": "Assumption card",
+  "新建算例": "New example"
+}))labels.set(zh,en);
 // Translate authored interface labels only. Inputs, documents, artwork, and evidence remain verbatim.
 const original = new WeakMap();
-const ui='button,a,summary,legend,option,label,h1,h2,h3,h4,th,dt,small,[data-ui-label],.fork-table td,.intro p,.trap-entry p,.memory-label';
+const ui='button,a,summary,legend,option,label,h1,h2,h3,h4,th,dt,small,[data-ui-label],.fork-table td,.intro p,.trap-entry p,.memory-label,[data-source],.business-index summary,.receipt-post p,.trap-entry p,.scenario-result-jump span,.scenario-result-jump small,.assumption-key,.assumption-summary span,.simulation-view .eyebrow,.scenario-source span,.scenario-inputs legend,.draft-status,.worksheet-intro p,.trial-boundary p,.trial-boundary span,.trial-boundary strong';
 const exclude='svg,textarea,pre,code,[contenteditable=true],.demo-context,[data-zh],.direction-thumbnail,.poster,.evidence-text,#sources,#original,.event-data';
 function translate(value){
  if(labels.has(value))return labels.get(value);
  const rules=[
+
   [/^单次最长 (\d+)天( · 换个日期核对 →)?$/,(_,n,action)=>`Up to ${n} days${action?' · Compare another date →':''}`],
   [/^已排除的依据（(\d+)）$/,(_,n)=>`Excluded sources (${n})`],
   [/^已失效 · 基于旧条件 (.+)$/,(_,date)=>`STALE · Previous date ${date}`],
@@ -603,7 +636,8 @@ function attributes(){
    const value=el.getAttribute(key);if(!value)continue;
    const record=alternatives.get(el)||{},old=record[key];
    if(old&&value===old.en){if(!en)el.setAttribute(key,old.zh);continue;}
-   if(en&&labels.has(value)){record[key]={zh:value,en:labels.get(value)};alternatives.set(el,record);el.setAttribute(key,labels.get(value));}
+   const replacement=en&&translate(value);
+   if(replacement&&replacement!==value){record[key]={zh:value,en:replacement};alternatives.set(el,record);el.setAttribute(key,replacement);}
   }
  }
 }
@@ -611,10 +645,13 @@ function refresh(){apply(document.body);attributes();}
 document.addEventListener('demo-language',refresh);
 new MutationObserver(entries=>{
  if(document.documentElement.lang!=='en')return;
+ let dirty=false;
  for(const record of entries){
+  if(record.type==="childList"&&record.addedNodes.length)dirty=true;
   if(record.type==='characterData'){const el=record.target.parentElement;if(el?.matches(ui)&&!el.closest(exclude))updateText(record.target,true);}
   else for(const added of record.addedNodes){if(added.nodeType===1)apply(added);else if(added.nodeType===3&&record.target.matches?.(ui)&&!record.target.closest(exclude))updateText(added,true);}
  }
+ if(dirty)attributes();
 }).observe(document.body,{childList:true,subtree:true,characterData:true});
 refresh();
 

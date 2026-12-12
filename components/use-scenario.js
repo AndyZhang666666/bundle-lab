@@ -11,7 +11,7 @@ export default function useScenario(bundles) {
     setScenario(loaded.value);setWriteLocked(loaded.writeLocked);
     setNotice(loaded.writeLocked ? '内置草稿无法恢复，已暂停自动保存；旧值未被覆盖，当前仍可推演和导出。' : '已准备本机假设，结果按当前模型计算。');
     const key = new URLSearchParams(location.search).get("bundle");
-    if (key && bundles.some((b) => b.key === key))
+    if (key && bundles.some((b) => b.key === key) && (loaded.value.pickKey===key || window.confirm("切换到链接中的内置组合？这会更新当前内置草稿，保留其他参数。")))
       setScenario((s) => ({ ...s, pickKey: key }));
     setReady(true);
   }, [bundles]);
