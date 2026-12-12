@@ -1,20 +1,29 @@
 # Bundle Lab
 
-A bundle can sell more and earn less. Bring your products and basket composition, separate incremental contribution from discounts to existing customers, and decide what to test next.
+**Why do two extra points of discount cost ¥20.98 per 100 covered orders?**
 
-[Open the simulation](https://andyzhang666666.github.io/bundle-lab/simulate/) · [Explore orders and associations](https://andyzhang666666.github.io/bundle-lab/) · [Design decisions](docs/DECISIONS.md) · [中文](README.md)
+[Open the simulation](https://andyzhang666666.github.io/bundle-lab/simulate/?lang=en) · [Explore orders and associations](https://andyzhang666666.github.io/bundle-lab/) · [Design decisions](docs/DECISIONS.md) · [中文](README.md)
 
-> No model key needed. Use manual inputs or import CSV; results are conditional scenarios per 100 covered orders.
+Use the built-in cola and chicken rice bundle (可乐 + 鸡腿饭). Start from the default 12% discount, enter **6%**, then **8%**. Leave the other inputs alone. A saved draft may need a reset first. The simulator uses synthetic orders and requires no key.
+
+| Discount | Additional contribution | Discount to existing buyers | Net change |
+| --- | ---: | ---: | ---: |
+| 6% | +¥61.25 | −¥47.81 | **+¥13.44** |
+| 8% | +¥56.20 | −¥63.74 | **−¥7.54** |
+
+Existing customers who already buy both items also get the discount. Of the ¥20.98 change in the displayed net figures, ¥15.93 comes from the extra discount to them. The remainder comes from lower margins on new purchases.
+
+## Assumptions
+
+[Chinese simulator](https://andyzhang666666.github.io/bundle-lab/simulate/)
+
+The list price is ¥29. Set adoption among partial baskets to 12%, food cost to 40% of list price and redemption among full baskets to 100%. The displayed full-basket share is 27.5%. The 100 orders are a comparison unit. The model calculates net change at full precision and rounds each display value separately, so rounded components may differ by ¥0.01.
+
+[Two-group calculation](lib/simulate.js) · [Model assumptions](docs/ASSUMPTIONS.md)
+
+The simulation holds adoption fixed as the price changes. A price response could change the result. It excludes fulfillment, inventory and operating costs. The next test is whether observed adoption clears the break-even rate frozen in the plan.
 
 ![Actual Bundle Lab workspace: incremental contribution, discount leakage and net contribution change](docs/assets/craft-20261112/workspace-1440.jpg)
-
-## Operating-ledger refinement — published 2026-11-13
-
-The input slip, ledger and preview refinements were merged normally through [PR #5](https://github.com/AndyZhang666666/bundle-lab/pull/5) and deployed. Numeric and keyboard controls, ledger, matrix previews and draft protection were checked separately on the live HTTPS site. The model, storage keys, CSV definitions, frozen comparisons and validation plans are unchanged. [Release and live evidence](docs/RELEASE-20261113.md).
-
-Baseline summaries open the original fields. Precise numbers, step controls and keyboard sliders share the validated assumption; empty or out-of-range text remains visible without overwriting the last valid draft. A bridge reads the engine’s contribution, existing-customer discount cost and net change directly. The discount×adoption matrix labels its actual nine columns and eight rows; working inputs, previews, frozen A/B/C, a choice and a validation plan remain separate states.
-
-[Design decisions, verification and screenshots](docs/operating-ledger-craft-20261112.md). Evidence uses synthetic local workflows, not merchant or user outcomes.
 
 ## Try a scenario
 
@@ -24,23 +33,9 @@ Baseline summaries open the original fields. Precise numbers, step controls and 
 
 The condition map previews changes before applying them. Observation rates also require confirmation before a copy of the frozen plan becomes a new manual input. Existing CSV baselines, plans and saved scenarios stay unchanged.
 
-## Published 2026-11-11 baseline: connect the next decision
-
-Three targeting assumptions set existing full-basket discount take-up to public menu 100%, manual coupon 50% or checkout add-on 15%; a custom rate remains available. Only `existingRedemption` changes. Adoption and provenance stay intact. These are estimates, not demonstrated customer isolation, and 15% still leaks discounts. The original model gives −49.51, −1.70 and +31.76 per 100 covered orders for the default cola/rice scenario.
-
-Save a matrix preview directly into the next actual A/B/C comparison position, keeping exact assumptions and CSV provenance while preserving the working input and uncommitted name. Full capacity explains how to export and free a position. Observation checks use **the selected plan’s frozen break-even adoption**, show a percentage-point shortfall below it, and remain undecided for unknown/zero denominators or unavailable thresholds. Crossing the condition still requires cost, discount and baseline checks; it does not authorize a launch.
-
-These task-loop features are part of merged baseline `062b656`; the visual work above was published on 2026-11-13. [Implementation, conditions and synthetic local evidence](docs/TASK-LOOP-20261111.md). Additional checks: `npm run test:loops`.
-
-## One discount, two customer groups
-
-Customers who already buy the full basket may also claim the discount. The same ledger separates their discount cost from contribution gained through new adoption, including negative results and unreachable break-even states. Basket association helps find candidates; the next decision depends on explicit cost and behaviour assumptions.
-
 ## Read inputs and results correctly
 
 Use built-in synthetic orders, a manual baseline or your CSV. Sources are saved separately; failed or cancelled imports preserve the current input. CSV accepts up to 2MB, 10,000 rows and 100 SKUs. Preview line-price distributions for 2–3 products, confirm reference prices, then apply. Quantity, payment discounts and refunds are excluded from the model.
-
-The 100-order unit is a normalised comparison basis, not an observed sample size. Contribution excludes operating and fulfilment costs. Imports and user-entered observations remain unaudited; unknown values stay unknown. Scenarios do not establish causal lift, statistical significance or optimal pricing.
 
 Markdown and JSON exports include the choice reason, assumption sources, frozen plans and subsequent observations.
 
@@ -61,6 +56,7 @@ Reproduce the deterministic checks and static build:
 npm run test:rules
 npm run test:simulation
 npm run test:depth
+npm run test:loops
 npm run build
 ```
 
@@ -68,13 +64,34 @@ These checks cover calculations and product state, not measured business returns
 
 ## Design and verification
 
-[Current release · 2026-11-09](docs/RELEASE-20261109.md) · [Feature scope and data contracts](docs/PRODUCT-DEPTH-20261109.md) · [Assumptions and formulae](docs/ASSUMPTIONS.md) · [Design decisions](docs/DECISIONS.md) · [Validation records](docs/VALIDATION.md) · [Changelog](CHANGELOG.md) · [PR checks](https://github.com/AndyZhang666666/bundle-lab/actions/workflows/checks.yml)
+[Release · 2026-11-09](docs/RELEASE-20261109.md) · [Feature scope and data contracts](docs/PRODUCT-DEPTH-20261109.md) · [Assumptions and formulae](docs/ASSUMPTIONS.md) · [Design decisions](docs/DECISIONS.md) · [Validation records](docs/VALIDATION.md) · [Changelog](CHANGELOG.md) · [PR checks](https://github.com/AndyZhang666666/bundle-lab/actions/workflows/checks.yml)
 
 [All projects](https://github.com/AndyZhang666666/AndyZhang666666/blob/main/PROJECTS.en.md)
+
+<details>
+<summary>Earlier releases and review notes (status at the time)</summary>
+
+## Operating-ledger refinement — published 2026-11-13
+
+The input slip, ledger and preview refinements were merged normally through [PR #5](https://github.com/AndyZhang666666/bundle-lab/pull/5) and deployed. Numeric and keyboard controls, ledger, matrix previews and draft protection were checked separately on the live HTTPS site. The model, storage keys, CSV definitions, frozen comparisons and validation plans are unchanged. [Release and live evidence](docs/RELEASE-20261113.md).
+
+Baseline summaries open the original fields. Precise numbers, step controls and keyboard sliders share the validated assumption; empty or out-of-range text remains visible without overwriting the last valid draft. A bridge reads the engine’s contribution, existing-customer discount cost and net change directly. The discount×adoption matrix labels its actual nine columns and eight rows; working inputs, previews, frozen A/B/C, a choice and a validation plan remain separate states.
+
+[Design decisions, verification and screenshots](docs/operating-ledger-craft-20261112.md). Evidence uses synthetic local workflows, not merchant or user outcomes.
+
+## Published 2026-11-11 baseline: connect the next decision
+
+Three targeting assumptions set existing full-basket discount take-up to public menu 100%, manual coupon 50% or checkout add-on 15%; a custom rate remains available. Only `existingRedemption` changes. Adoption and provenance stay intact. These are estimates, not demonstrated customer isolation, and 15% still leaks discounts. The original model gives −49.51, −1.70 and +31.76 per 100 covered orders for the default cola/rice scenario.
+
+Save a matrix preview directly into the next actual A/B/C comparison position, keeping exact assumptions and CSV provenance while preserving the working input and uncommitted name. Full capacity explains how to export and free a position. Observation checks use **the selected plan’s frozen break-even adoption**, show a percentage-point shortfall below it, and remain undecided for unknown/zero denominators or unavailable thresholds. Crossing the condition still requires cost, discount and baseline checks; it does not authorize a launch.
+
+These task-loop features are part of merged baseline `062b656`; the visual work above was published on 2026-11-13. [Implementation, conditions and synthetic local evidence](docs/TASK-LOOP-20261111.md). Additional checks: `npm run test:loops`.
 
 ## Interface follow-up
 
 2026-11-09: sensitivity analysis directly follows the workbench; the duplicate break-even figure is removed and adoption/discount limits share a row on desktop. Calculations and state contracts are unchanged. [Before/after evidence and checks](docs/LAYOUT-POLISH-20261109.md).
+
+</details>
 
 ## Iteration history and earlier verification
 
