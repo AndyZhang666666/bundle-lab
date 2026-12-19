@@ -262,3 +262,7 @@ MIT，沿用既有许可。真实分阶段修改见 [CHANGELOG](CHANGELOG.md) �
 </details>
 
 </details>
+
+### 如果每个覆盖订单多花一分钱
+
+在[同一张小票](https://andyzhang666666.github.io/bundle-lab/simulate/?v=1&sample=cola-rice&adoption=0.25&discount=0.12)上试一次。合成订单中，12% 折扣、25% 采纳时每百单约多赚 0.44 元。按每个覆盖订单增加 0.01 元处理费试算，另扣 1 元，结果变为 −0.56 元。处理费是待核实假设。此项检查不更改原毛利、平衡点或已冻结计划。可在完整工作台的验证计划中填入示例人群与停止条件，已有文案会先请求确认。

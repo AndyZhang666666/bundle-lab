@@ -29,3 +29,15 @@ test('Unversioned adoption is a ratio. Invalid and ambiguous input cannot land o
     assert.equal(publicReceipt({key:SAMPLE_KEY},{discount,adoption}),null);
   }
 });
+
+import {centCheck,suggestedChecks} from '../lib/public-receipt.js';
+test('One cent applies to every exposed basket, separate from the strategy and threshold',()=>{
+  const example=rankedBundles().find(v=>v.key===SAMPLE_KEY);
+  const r=publicReceipt(example,{discount:'12',adoption:'25'}),before=JSON.stringify(r);
+  assert.equal((centCheck(r).after*100).toFixed(2),'-0.56');
+  assert.equal(centCheck(r).flips,true);
+  assert.equal(centCheck(publicReceipt(example,{discount:'6',adoption:'25'})).flips,false);
+  assert.equal(centCheck(null),null);
+  assert.equal(JSON.stringify(r),before);
+  assert.match(suggestedChecks(example.items).audience,/鸡腿饭/);
+});
