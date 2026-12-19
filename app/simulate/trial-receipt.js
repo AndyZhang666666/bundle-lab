@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState,useSyncExternalStore} from 'react';
-import {baseInputs,readReceipt,validPercent,publicReceipt} from '@/lib/public-receipt';
+import {baseInputs,readReceipt,validPercent,publicReceipt,centCheck} from '@/lib/public-receipt';
 import {discountBoundaryLabel} from '@/lib/economic-diagnosis';
 
 const money=n=>(n<0?'−':n>0?'+':'')+'¥'+Math.abs(n*100).toFixed(2);
@@ -25,9 +25,10 @@ function adjustUrl(values){
 export default function TrialReceipt({bundle,onAdopt}){
   const english=useSyncExternalStore(sub,()=>document.documentElement.lang==='en',()=>false);
   const t=(a,b)=>english?b:a;
+  const [fee,setFee]=useState(false);
   const [inputs,setInputs]=useState(baseInputs),[problem,setProblem]=useState(false);
   useEffect(()=>{
-    function restore(){const next=restorePublic();setInputs(next.inputs);setProblem(next.invalid);}
+    function restore(){const next=restorePublic();setFee(false);setInputs(next.inputs);setProblem(next.invalid);}
     restore();window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
@@ -37,7 +38,7 @@ export default function TrialReceipt({bundle,onAdopt}){
     adjustUrl(Object.values(next).every(validPercent)?next:null);
   }
   if(!bundle)return <p>{t('示例组合不可用，请使用下方工作台。','Sample unavailable. Use the worksheet below.')}</p>;
-  const net=outcome?.net;
+  const net=outcome?.net, stress=centCheck(outcome);
   const percent=(key,label,steps)=><div className="receipt-field">
     <label htmlFor={'receipt-'+key}>{label}</label>
     <div className="receipt-value"><input id={'receipt-'+key} autoComplete="off" maxLength={8} type="text" inputMode="decimal"
@@ -61,7 +62,7 @@ export default function TrialReceipt({bundle,onAdopt}){
   return <section aria-labelledby="receipt-title" className="trial-receipt">
     <header><div><small>{t('合成订单 · 独立试算','Synthetic orders · standalone trial')}</small>
       <h1 id="receipt-title">{t('可乐＋鸡腿饭','Cola + chicken rice')} <span>¥{bundle.listPrice}</span></h1></div>
-      <button onClick={()=>change(baseInputs)}>{t('恢复默认值','Reset example')} ↺</button></header>
+      <button onClick={()=>{setFee(false);change(baseInputs)}}>{t('恢复默认值','Reset example')} ↺</button></header>
     {problem&&<p role="status">{t('链接参数无效。已打开默认样例，已有草稿保留。','Invalid link. Showing the default example. Saved drafts are intact.')}</p>}
     <div className="receipt-desk">
     <section className="receipt-inputs" aria-label={t('试算条件','Trial inputs')}>
@@ -77,6 +78,16 @@ export default function TrialReceipt({bundle,onAdopt}){
       <div className="receipt-net"><b>{net.marginLift>0?t('抵过让利','Net gain'):net.marginLift<0?t('未抵过让利','Net loss'):t('持平','Even')}</b>
         <strong data-receipt-net>{money(net.marginLift)}</strong></div>
       <p className="receipt-limits">{t('临界折扣','Discount limit')} <b>{discountBoundaryLabel(outcome.boundary)}</b>　{t('临界采纳率','Adoption needed')} <b>{be.rate==null?t('不可达','Unreachable'):(be.rate*100).toFixed(1)+'%'}</b></p>
+      <div className="receipt-stress">
+        <button type="button" aria-pressed={fee} onClick={()=>setFee(!fee)}>
+          {fee?t('撤去假设','Remove cost'):t('每个覆盖订单多花 1 分钱，还赚吗？','Add ¥0.01 per covered order?')}
+        </button>
+        {fee&&<div>
+          <div className="stress-amount" data-loss={stress.after<0}>{money(stress.before)} − ¥1.00 → <b data-after-cent>{money(stress.after)}</b></div>
+          <p>{stress.flips?t('微利变成亏损。','A small gain becomes a loss. '):''}{t('每百单试扣 ¥1 处理费，仅作敏感性检查。原账本和平衡点未变。','This ¥1 stress per 100 orders leaves the ledger and threshold untouched.')}</p>
+          <a href="/growth-experiment-lab/#activate">{t('如果只给一部分人看优惠，该怎么分组验证？','How would you test an offer with a smaller cohort?')} ↗</a>
+        </div>}
+      </div>
       </>:<p>{t('补全两项百分比后重新计算。','Enter both percentages to recompute.')}</p>}
     </section></div>
     {pair&&<section className="receipt-diff">
@@ -87,7 +98,7 @@ export default function TrialReceipt({bundle,onAdopt}){
     </section>}
     <div className="receipt-post"><p>{t('两条以零为中心，箭头表示超出 ±¥100。净额用原始值计算，分项舍入可能差 ¥0.01。未扣履约、库存与运营成本。','Bars share a zero line. Arrows mark values beyond ±¥100. Net uses unrounded values, so totals may differ by ¥0.01. Fulfilment, inventory and operating costs excluded.')}</p>
     {outcome&&<button className="transfer-receipt" onClick={()=>{
-      const consent=window.confirm(t('将这张小票的组合、折扣、采纳、成本与领折扣率带入下方内置工作台并替换当前内置假设。自建、CSV 和冻结方案保留。确认带入？','Replace the built-in worksheet assumptions with this example? Custom inputs, CSV and frozen plans stay intact.'));
+      const consent=window.confirm(t('将这张小票的组合、折扣、采纳、成本与领折扣率带入下方内置工作台并替换当前内置假设。额外处理费仅供预演，不计入账本。自建、CSV 和冻结方案保留。确认带入？','Replace the built-in worksheet assumptions with this example, excluding the optional fee? Custom inputs, CSV and frozen plans stay intact.'));
       if(consent)onAdopt(outcome.assumptions);
     }}>{t('带入完整工作台 ↓','Use in worksheet ↓')}</button>}</div>
   </section>;

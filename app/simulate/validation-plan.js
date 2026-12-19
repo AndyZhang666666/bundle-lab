@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import {useTabDraft} from '@/lib/use-tab-draft';
 import {readProtectedDraft,writeProtectedDraft} from '@/lib/draft-guard';
 import {PLAN_KEY,MAX_PLANS,emptyPlans,createValidationPlan,createObservation,addObservation,decodePlans,planSignature,validationPlanMarkdown,validationPlanReport,observationComparisonText,observationBreakEvenCheck,observationBreakEvenText} from '@/lib/validation-plans';
+import {suggestedChecks} from '@/lib/public-receipt';
 import {downloadText} from '@/lib/scenario';
 
 const FIELDS={title:'',baselinePeriod:'',audience:'',allocation:'',duration:'',primaryMetric:'覆盖订单口径的增量毛利；需明确两组成本口径',guardrails:'退款、履约异常、既有顾客让利和跨订单蚕食'};
@@ -60,6 +61,12 @@ export default function ValidationPlan({bundle,assumptions,source,valid,onPlansC
  return <section className="validation-workbench" aria-labelledby="validation-plan-title">
   <div className="section-title"><div><h2 id="validation-plan-title">下一步，先验证哪个假设？</h2><p>把选择变成一份可执行的小流量计划。参数冻结、观察追加，尚未采集的数据就留空。</p></div><span className="unit-stamp">{state.plans.length} / {MAX_PLANS} 份计划</span></div>
   <details className="plan-editor"><summary>为当前输入写一份验证计划</summary>
+   {valid&&fieldStatus.ready&&<button className="text-action" type="button" onClick={()=>{
+     const checks=suggestedChecks(bundle.items);
+     if((fields.audience.trim()||fields.guardrails!==FIELDS.guardrails)&&!window.confirm('将替换「试验对象」和「护栏与停止条件」两项草稿，其他字段与冻结计划不变。继续？'))return;
+     setFields(old=>({...old,...checks}));
+     setNotice('已填入示例人群与停止条件，处理费仍待核实。请核对条件再冻结。');
+   }}>填入验证人群和一分钱成本的停止条件 ↘</button>}
    <div className="plan-fields">{FIELD_LABELS.map(([key,label])=><label key={key}>{label}<textarea aria-label={label} rows={key==='allocation'||key==='guardrails'?2:1} value={fields[key]} maxLength={key==='title'?80:600} disabled={!fieldStatus.ready} onChange={e=>setFields(old=>({...old,[key]:e.target.value}))}/></label>)}</div>
    <p className="small">不自动给样本量或上线门槛；需要结合分流、基线与经营成本制定。{fieldStatus.notice}</p>
    <button className="btn" data-on="true" disabled={!valid||!ready||!fieldStatus.ready} onClick={save}>冻结当前输入与计划</button>

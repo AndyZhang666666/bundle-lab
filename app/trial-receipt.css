@@ -90,3 +90,11 @@ body:has(.trial-receipt) main.wrap {padding-top:clamp(12px,2vw,24px)}
 }
 @media(max-width:359px){.receipt-field {grid-template-columns:58px minmax(60px,1fr) 132px;gap:4px}.receipt-field label {font-size:13px}.receipt-quick button{padding:1px}.trial-receipt {padding:0 9px}}
 @media(prefers-reduced-motion:reduce){.trial-receipt button,.receipt-track i {transition:none}.trial-receipt button:active {transform:none}}
+
+.receipt-stress {border-top:var(--rule);padding-top:8px}
+.receipt-stress>button {color:var(--accent);border-color:currentColor}
+.receipt-stress .stress-amount {font: 600 clamp(14px,2vw,19px)/1.5 var(--mono);margin-top:12px}
+.stress-amount[data-loss=true] b {color:var(--bad)}
+.stress-amount[data-loss=false] b {color:var(--good)}
+.receipt-stress p {font-size:14px;line-height:1.55;margin:.25rem 0}
+.receipt-stress a {display:inline-flex;align-items:center;min-height:44px;font-size:14px;text-decoration:underline;text-underline-offset:4px}
