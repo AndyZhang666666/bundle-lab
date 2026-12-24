@@ -41,6 +41,15 @@ async function check(width){
    assert.equal(await page.locator('[data-after-cent]').textContent(),'−¥0.56');
    assert.equal(await builtIn(),null);
    await shot('.trial-receipt','trial');
+   await page.locator('.receipt-counterfactual summary').click();
+   const gap=page.locator('.counterfactual-body strong');
+   assert.match(await gap.innerText(),/−15/);
+   await click('20 人');assert.equal(await gap.innerText(),'0 个百分点');
+   await click('8 人');assert.match(await gap.innerText(),/\+15/);
+   assert.equal(await builtIn(),null);
+   assert.match(await page.locator('.margin-total').innerText(),/0\.44/);
+   await shot('.receipt-counterfactual','compare-example');
+   await page.locator('.receipt-counterfactual summary').click();
    await page.locator('#receipt-adoption').fill('12');assert.equal(await adoption.inputValue(),'12');
    await page.locator('#receipt-adoption').fill('');assert.equal(await page.locator('.margin-total').count(),0);
    await page.locator('#receipt-adoption').fill('25');assert.equal(await adoption.inputValue(),'25');

@@ -1,8 +1,8 @@
 "use client";
-import {adoptionLabel} from "@/lib/economic-diagnosis";
+import {observationContrast,summarizeObservationGroup} from "@/lib/validation-plans";
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {baseInputs,readReceipt,validPercent,centCheck} from '@/lib/public-receipt';
-import {discountBoundaryLabel} from '@/lib/economic-diagnosis';
+import {adoptionLabel,discountBoundaryLabel} from '@/lib/economic-diagnosis';
 
 const money=n=>(n<0?'−':n>0?'+':'')+'¥'+Math.abs(n*100).toFixed(2);
 const asRatio=s=>String(+(Number(s)/100).toFixed(6));
@@ -23,6 +23,35 @@ function adjustUrl(values){
   }
   history.replaceState(history.state,'',url);
 }
+// Fixed example only. It never writes to the trial, draft or observation log.
+function Counterfactual({t}){
+  const [natural,setNatural]=useState(32);
+  const group=completed=>summarizeObservationGroup({incomplete:80,completed});
+  const diff=observationContrast({treatment:group(20),control:group(natural)});
+  const gap=Number(diff.deltaPp.toFixed(1));
+  return <details className="receipt-counterfactual">
+    <summary>{t('20 人补齐了套餐，有多少人本来就会买？','20 completed their basket. How many would have anyway?')}</summary>
+    <div className="counterfactual-body">
+      <div><p><b>{t('独立模拟 · 按人数','Separate example · people')}</b></p>
+        <p>{t('每组 80 人，起初都没买齐。发券组有 20 人补齐。试着改变未发券组的人数。','Each group starts with 80 partial buyers. 20 complete with a coupon. Change the count completing without one.')}</p>
+        <div role="group" aria-label={t('未发券组补齐人数','Completions without a coupon')}>
+          {[8,20,32].map(n=><button type="button" key={n} aria-pressed={natural===n} onClick={()=>setNatural(n)}>
+            {n}{t(' 人',' people')}
+          </button>)}
+        </div>
+      </div>
+      <div aria-live="polite" data-state={diff.state}>
+        <p>{t('发券组 25% − 未发券组 ','Coupon group 25% − control ')}{natural/80*100}%</p>
+        <strong>{gap<0?'−':gap>0?'+':''}{Math.abs(gap)} {t('个百分点','pp')}</strong>
+        <p>{gap<0?t('没发券的人反而更常买齐。先查两组是否可比。','More people finished without the offer. Check group comparability.')
+          :gap===0?t('两组持平。先核对优惠是否给了本来就会买齐的人。','No observed difference. Check discounts to existing buyers.')
+          :t('发券组补齐率更高。还要检查分流、让利和处理费。','The coupon group completed more. Check allocation, discounts and fees.')}</p>
+        <p>{t('观察差不能直接算作新增订单。示例不写入账本。','This gap is descriptive. It adds no orders to the ledger.')}</p>
+      </div>
+    </div>
+  </details>;
+}
+
 export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,onContinue,worksheet}){
   const english=useSyncExternalStore(sub,()=>document.documentElement.lang==='en',()=>false);
   const t=(a,b)=>english?b:a;
@@ -104,6 +133,7 @@ export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,on
       {pair.map(({net,assumptions})=><button key={assumptions.discount} data-loss={net.marginLift<0} aria-pressed={Number(inputs.discount)===assumptions.discount*100} onClick={()=>change({discount:String(assumptions.discount*100)})}>
         <span>{t('折扣 ','Discount ')}{assumptions.discount*100}%</span><strong>{money(net.marginLift)}</strong></button>)}
     </section>}
+    <Counterfactual t={t}/>
     <div className="receipt-post"><p>{t('两条以零为中心，箭头表示超出 ±¥100。净额用原始值计算，分项舍入可能差 ¥0.01。未扣履约、库存与运营成本。','Bars share a zero line. Arrows mark values beyond ±¥100. Net uses unrounded values, so totals may differ by ¥0.01. Fulfilment, inventory and operating costs excluded.')}</p>
     <div className="receipt-routes">
     {worksheet&&<button className="existing-receipt" onClick={onContinue}>
