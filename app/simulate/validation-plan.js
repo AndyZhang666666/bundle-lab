@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useTabDraft} from '@/lib/use-tab-draft';
 import {readProtectedDraft,writeProtectedDraft} from '@/lib/draft-guard';
-import {PLAN_KEY,MAX_PLANS,emptyPlans,createValidationPlan,createObservation,addObservation,decodePlans,planSignature,validationPlanMarkdown,validationPlanReport,observationComparisonText,observationBreakEvenCheck,observationBreakEvenText} from '@/lib/validation-plans';
+import {PLAN_KEY,MAX_PLANS,emptyPlans,createValidationPlan,createObservation,addObservation,decodePlans,planSignature,validationPlanMarkdown,validationPlanReport,observationComparisonText,observationBreakEvenCheck,observationBreakEvenText,observationContrast} from '@/lib/validation-plans';
 import {suggestedChecks} from '@/lib/public-receipt';
 import {downloadText} from '@/lib/scenario';
 
@@ -12,6 +12,24 @@ const FIELD_LABELS=[['title','计划名称（可选）'],['baselinePeriod','基�
 const COUNT_LABELS=[['Covered','覆盖人数'],['Incomplete','原本未买齐人数'],['Completed','补齐人数'],['FullRedeemed','原本已买齐且领折扣人数']];
 const GROUPS=[['treatment','试验组'],['control','对照组']];
 const pct=v=>v==null?'未知 / 分母为0':`${(v*100).toFixed(1)}%`;
+
+function ObservationContrast({entry}) {
+ const c=observationContrast(entry);
+ return <section className="contrast-readout" aria-label="补齐率对照" data-state={c.state}>
+  <header>补齐率 · 试验组减对照组 <strong>{c.label}</strong></header>
+  {GROUPS.map(([key,label])=>{
+    const g=entry[key];
+    return <div className="contrast-line" key={key}>
+      <span>{label}　{g.completed??'—'} / {g.incomplete??'—'} 人</span>
+      <span className="contrast-track" aria-hidden="true">{g.adoption!=null&&<i style={{width:(100*g.adoption)+'%'}}/>}</span>
+      <b>{g.adoption==null?'未知':pct(g.adoption)}</b>
+    </div>
+  })}
+  <p>补齐人数 / 原本未买齐人数。{c.nextAction}</p>
+  {c.flags.length>0&&<p className="small">{c.flags.join(' · ')}</p>}
+  <p className="small">{c.limits}</p>
+ </section>;
+}
 
 export default function ValidationPlan({bundle,assumptions,source,valid,onPlansChange,onApplyObservation}){
  const [state,setState]=useState(emptyPlans),[ready,setReady]=useState(false),[locked,setLocked]=useState(false),[notice,setNotice]=useState('');
@@ -52,6 +70,7 @@ export default function ValidationPlan({bundle,assumptions,source,valid,onPlansC
    for(const group of ['treatment','control'])input[group]=Object.fromEntries(COUNT_LABELS.map(([key])=>[key[0].toLowerCase()+key.slice(1),observation[group+key]]));
    const entry=createObservation(input),plan=addObservation(selected,entry);
    persist({...state,plans:state.plans.map(p=>p.id===plan.id?plan:p)},'观察已追加到这份冻结计划。未改原方案、原计划或当前假设。');setCopyPreview(null);
+   requestAnimationFrame(()=>document.querySelector('.observation-history details:last-of-type .contrast-readout')?.scrollIntoView({block:'nearest'}));
   }catch(error){setNotice(error.message);}
  }
  function removeSelected(){
@@ -91,7 +110,7 @@ export default function ValidationPlan({bundle,assumptions,source,valid,onPlansC
     </details>
     {!selected.observations.length?<p className="empty-observation">尚无观察结果。计划中的采纳与成本仍是待验证假设。</p>:<div className="observation-history">
      <h4>已记录 {selected.observations.length} 次观察</h4>
-     {selected.observations.map((entry,index)=><details key={entry.id} open={index===selected.observations.length-1}><summary>第{index+1}次 · {entry.at.slice(0,16).replace('T',' ')}</summary><p>{entry.status}</p>{GROUPS.map(([key,label])=><div key={key}><p><b>{label}</b>：覆盖{entry[key].covered??'未填'}，原未买齐{entry[key].incomplete??'未填'}，补齐{entry[key].completed??'未填'}，既有领折扣{entry[key].fullRedeemed??'未填'}；补齐率 {pct(entry[key].adoption)}，既有领折扣率 {pct(entry[key].redemption)}。</p><p className="small">{observationComparisonText(entry[key],selected)}</p><p className="observation-boundary" data-state={observationBreakEvenCheck(entry[key],selected).state}>{observationBreakEvenText(entry[key],selected)}</p></div>)}<p>成本来源：{entry.costSource||'未填写，尚不能核实毛利'}。{entry.note}</p></details>)}
+     {selected.observations.map((entry,index)=><details key={entry.id} open={index===selected.observations.length-1}><summary>第{index+1}次 · {entry.at.slice(0,16).replace('T',' ')}</summary><ObservationContrast entry={entry}/><p><b>对照冻结模型</b>　下方仅核对比例能否覆盖账面让利。</p>{GROUPS.map(([key,label])=><div key={key}><p><b>{label}</b>：覆盖{entry[key].covered??'未填'}，原未买齐{entry[key].incomplete??'未填'}，补齐{entry[key].completed??'未填'}，既有领折扣{entry[key].fullRedeemed??'未填'}；补齐率 {pct(entry[key].adoption)}，既有领折扣率 {pct(entry[key].redemption)}。</p><p className="small">{observationComparisonText(entry[key],selected)}</p><p className="observation-boundary" data-state={observationBreakEvenCheck(entry[key],selected).state}>{observationBreakEvenText(entry[key],selected)}</p></div>)}<p>成本来源：{entry.costSource||'未填写，尚不能核实毛利'}。{entry.note}</p></details>)}
      <p className="small">没有显著性、增量因果或全量上线结论。比例仅按本次录入分母描述。</p>
      <button className="btn" disabled={!canApply} onClick={()=>setCopyPreview({planId:selected.id,observationId:last.id})}>预览复制试验组比例为新假设</button>
      {previewCurrent&&<div className="plan-impact" role="group" aria-label="确认采用观察比例"><p>将从「{selected.fields.title}」冻结的{selected.bundle.items.join('＋')}创建新手工输入，补齐率{pct(last.treatment.adoption??selected.assumptions.adoption.neutral)}、既有领折扣率{pct(last.treatment.redemption??selected.assumptions.existingRedemption)}。未知项保留计划冻结值，低／高档仍保持顺序。</p><p>这会替换“我的算例”当前输入；原CSV基线、冻结计划及已保存方案保持不变。需要保留当前输入时先保存方案。</p><button className="btn" onClick={()=>{onApplyObservation(last,selected);setCopyPreview(null);setNotice('已按冻结计划和试验组已知比例创建新手工输入；请继续核对并另存方案。');}}>采用并替换我的算例输入</button><button className="text-action" onClick={()=>setCopyPreview(null)}>取消，保留当前输入</button></div>}

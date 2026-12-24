@@ -18,3 +18,21 @@ test('zero adoption/all full/zero redemption/zero cost do not invent unreachable
  assert.ok(Number.isFinite(breakEvenDiscount({...base,costRatio:0,adoption:.9}).rate));
  assert.match(economicDiagnosis(b,{...d,discount:.9}).cause,/负增量毛利/);
 });
+import {adoptionStep,adoptionLabel,gapLabel} from '../lib/economic-diagnosis.js';
+import {setAdoption} from '../lib/scenario.js';
+test('actionable threshold rounds up without changing the actual break-even ratio',()=>{
+ const d=initialManual(),b=manualBundle(d);
+ const card=rate=>assumptionReport(b,{...d,adoption:setAdoption(d.adoption,'neutral',rate)},'测试');
+ const at=card(.318), exact=at.resultPer100.breakEven.rate;
+ assert.ok(Math.abs(exact-7/22)<1e-12);
+ assert.equal(at.diagnosis.adoptionStepRate,.319);
+ assert.equal(adoptionLabel(exact),'31.9%');
+ assert.match(assumptionMarkdown(at),/平衡采纳率：31\.9%/);
+ assert.match(at.diagnosis.text,/至少要到 31\.9%/);
+ assert.equal(gapLabel((exact-.318)*100),'不足 0.1');
+ assert.ok(at.resultPer100.marginLift<0 && card(adoptionStep(exact)).resultPer100.marginLift>0);
+ assert.equal(adoptionStep(null),null);
+ assert.equal(adoptionStep(0),0);
+ assert.equal(adoptionStep(1),1);
+ assert.equal(adoptionStep(.25+Number.EPSILON),.25);
+});

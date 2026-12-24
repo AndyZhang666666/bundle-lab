@@ -106,5 +106,5 @@ test('live input changes do not alter frozen check; report and Markdown persist 
  const p=addObservation(plan,createObservation({treatment:group,control:{covered:0,incomplete:0,completed:0,fullRedeemed:0}})),report=validationPlanReport(p);
  near(report.frozenBreakEven.rate,3/17);assert.equal(report.observations[0].boundaryChecks.treatment.state,'crossed');assert.equal(report.observations[0].boundaryChecks.control.state,'unknown');
  const reloaded=decodePlans(JSON.stringify({version:1,plans:[report],selectedId:report.id})).plans[0];
- assert.deepEqual(validationPlanReport(reloaded),report);assert.match(validationPlanMarkdown(reloaded),/冻结保本采纳17.6%/);assert.match(validationPlanMarkdown(reloaded),/不代表因果提升/);
+ assert.deepEqual(validationPlanReport(reloaded),report);assert.match(validationPlanMarkdown(reloaded),/冻结模型临界值 17\.6471%，按 0\.1 个百分点输入至少 17\.7%/);assert.match(validationPlanMarkdown(reloaded),/不代表因果提升/);
 });

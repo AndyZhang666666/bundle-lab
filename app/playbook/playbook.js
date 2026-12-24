@@ -1,4 +1,5 @@
 "use client";
+import {adoptionLabel} from "@/lib/economic-diagnosis";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useScenario from "@/components/use-scenario";
@@ -196,7 +197,7 @@ export default function Playbook({ bundles, meta }) {
             </p>
             <p>
               <span>平衡采纳率</span>
-              <b>{a.breakEven === null ? "不可达" : pct(a.breakEven)}</b>
+              <b>{a.breakEven === null ? "不可达" : adoptionLabel(a.breakEven)}</b>
             </p>
           </div>
           <ul>

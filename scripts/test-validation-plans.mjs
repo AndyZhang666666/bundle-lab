@@ -27,3 +27,27 @@ test('CSV provenance remains bound across assumptions, snapshots, plans and both
  assert.throws(()=>createStrategy(bundle,draft,{...source,baseline:{...draft.baseline,fullOrders:2}}));
  const manual={...initialManual(),fullShare:'25',manualBaseline:{covered:200,full:50}},mb={...manualBundle(manual),manualBaseline:manual.manualBaseline};assert.match(assumptionMarkdown(assumptionReport(mb,manual,'用户计数','manual')),/覆盖200单、已买齐50单/);
 });
+
+import {observationContrast,validationPlanReport} from '../lib/validation-plans.js';
+test('observed people contrast leads the frozen check, even when both groups meet its target',()=>{
+ const d=initialManual(),p=createValidationPlan(manualBundle(d),{...d,discount:.06},{kind:'manual',label:'演示'},fields);
+ const entry=createObservation({treatment:{covered:100,incomplete:80,completed:20,fullRedeemed:20},control:{covered:100,incomplete:80,completed:32,fullRedeemed:0}});
+ const plan=addObservation(p,entry),report=validationPlanReport(plan),o=report.observations[0];
+ assert.equal(o.contrast.state,'lower');
+ assert.equal(o.contrast.unit,'people');
+ assert.ok(Math.abs(o.contrast.deltaPp+15)<1e-8);
+ assert.equal(o.boundaryChecks.treatment.state,'crossed');
+ assert.equal(o.boundaryChecks.control.state,'crossed');
+ assert.match(o.contrast.flags.join(' '),/成本来源/);
+ const md=validationPlanMarkdown(plan);
+ assert.match(md,/−15 个百分点/);
+ assert.match(md,/20\/80 人.*32\/80 人/);
+ assert.ok(md.indexOf('−15')<md.indexOf('达到冻结模型'));
+ for(const control of [{},{incomplete:0,completed:0},{incomplete:3}]){
+   const contrast=observationContrast(createObservation({treatment:entry.treatment,control}));
+   assert.equal(contrast.deltaPp,null);
+   assert.equal(contrast.state,'unknown');
+ }
+ assert.equal(observationContrast(createObservation({treatment:entry.control,control:entry.treatment})).state,'higher');
+ assert.equal(observationContrast(createObservation({treatment:entry.control,control:entry.control})).state,'equal');
+});
