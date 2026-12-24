@@ -8,7 +8,7 @@ import { MANUAL_KEY, SOURCE_KEY, initialManual, manualBundle, decodeManual, copy
 import { strategyToManual } from '@/lib/strategies';
 import { readProtectedDraft, writeProtectedDraft } from '@/lib/draft-guard';
 import TrialReceipt from './trial-receipt';
-import {SAMPLE_KEY} from '@/lib/public-receipt';
+import {SAMPLE_KEY,baseInputs,publicReceipt} from '@/lib/public-receipt';
 import useScenario from '@/components/use-scenario';
 import { ScenarioBars } from '@/components/charts';
 import MarginBridge from '@/components/margin-bridge';
@@ -30,7 +30,10 @@ const EMPTY_COUNTS = {covered:'',full:''};
 const Slider = RateField;
 
 export default function Simulator({ bundles }) {
-  const builtin = useScenario(bundles), [source, setSource] = useState('builtin'), [manual, setManual] = useState(initialManual), [ready, setReady] = useState(false), [manualWriteLocked, setManualWriteLocked] = useState(false), [storage, setStorage] = useState(''), [feedback, setFeedback] = useState(''), [invalid, setInvalid] = useState({}), [inputEpoch, setInputEpoch] = useState(0);
+  const exampleBundle=bundles.find(b=>b.key===SAMPLE_KEY);
+  const [receiptInputs,setReceiptInputs]=useState(baseInputs);
+  const receipt=useMemo(()=>publicReceipt(exampleBundle,receiptInputs),[exampleBundle,receiptInputs]);
+  const builtin = useScenario(bundles, exampleBundle ? receipt?.assumptions || null : undefined), [source, setSource] = useState('builtin'), [manual, setManual] = useState(initialManual), [ready, setReady] = useState(false), [manualWriteLocked, setManualWriteLocked] = useState(false), [storage, setStorage] = useState(''), [feedback, setFeedback] = useState(''), [invalid, setInvalid] = useState({}), [inputEpoch, setInputEpoch] = useState(0);
   const [trapOpen,setTrapOpen]=useState(false);
   const [aboveThreshold,setAboveThreshold]=useState(false);
   const [validationPlans,setValidationPlans]=useState([]),[redemptionEpoch,setRedemptionEpoch]=useState(0);
@@ -42,7 +45,9 @@ export default function Simulator({ bundles }) {
   useEffect(() => { if (!ready) return;const outcome = writeProtectedDraft(()=>globalThis.localStorage, MANUAL_KEY, manual, decodeManual, manualWriteLocked);if(outcome.reason==='locked'){setStorage('自建草稿自动保存已暂停；旧值未被覆盖，当前仍可计算与导出。');return;}if(!outcome.saved){setStorage(outcome.reason==='invalid'?'自建输入待补全，上一份有效草稿保留；请核实人群与参数。':'本机保存不可用，当前仍可计算与导出。');return;}try{localStorage.setItem(SOURCE_KEY,source);setStorage('');}catch{setStorage('来源选择无法保存，当前仍可计算与导出。');} }, [manual, source, ready, manualWriteLocked]);
   const isManual = source === 'manual',isCsv=source==='csv',isCustom=isManual||isCsv,s=isCsv?(csvDraft||initialManual()):isManual?manual:builtin.scenario,set=isCsv?setCsvDraft:isManual?setManual:builtin.setScenario;
   const pickedBuiltin = bundles.find(b => b.key === builtin.scenario.pickKey) || bundles[0];
-  const state = useMemo(() => { try { if (Object.values(invalid).some(Boolean)) throw Error('请补全 0–100% 范围内的参数数值'); if(isCsv&&!csvDraft)throw Error('请先预览并确认CSV基线');const picked = isCustom ? {...manualBundle(s),...(isCsv?{baseline:csvDraft.baseline,source:'csv-baseline'}:{}),...(isManual&&manual.manualBaseline?{manualBaseline:manual.manualBaseline}:{})} : pickedBuiltin; return { picked, sim: simulateStats(picked, s), error: null }; } catch (e) { return { picked: null, sim: null, error: e.message }; } }, [isCustom,isCsv,isManual,csvDraft,manual,pickedBuiltin,s,invalid]);
+  const mirroring = !isCustom && builtin.temporary;
+  const incompleteReceipt = mirroring && !receipt;
+  const state = useMemo(() => { try { if (incompleteReceipt) throw Error('上方试算未填完整，请补全折扣和采纳率，或直接调整本页工作台。'); if (Object.values(invalid).some(Boolean)) throw Error('请补全 0–100% 范围内的参数数值'); if(isCsv&&!csvDraft)throw Error('请先预览并确认CSV基线');const picked = isCustom ? {...manualBundle(s),...(isCsv?{baseline:csvDraft.baseline,source:'csv-baseline'}:{}),...(isManual&&manual.manualBaseline?{manualBaseline:manual.manualBaseline}:{})} : pickedBuiltin; return { picked, sim: simulateStats(picked, s), error: null }; } catch (e) { return { picked: null, sim: null, error: e.message }; } }, [isCustom,isCsv,isManual,csvDraft,manual,pickedBuiltin,s,invalid,incompleteReceipt]);
   const { picked, sim, error } = state, n = sim?.scenarios.neutral, be = sim?.breakEven;
   const sourceLabel = isCsv ? (csvDraft?.provenance||'CSV基线尚未确认') : isManual ? (typeof manual.provenance === 'string' ? manual.provenance.slice(0, 240) : manual.copied ? '从演示组合复制的待核实个人假设' : '用户自建假设；未经观测验证') : '内置合成订单 + 行为假设';
   const scenarioSource={kind:isCsv?'csv':isManual?'manual':'builtin',label:sourceLabel,...(isCsv?{baseline:csvDraft.baseline}:isManual&&manual.manualBaseline?{manualBaseline:manual.manualBaseline}:{})};
@@ -76,22 +81,28 @@ export default function Simulator({ bundles }) {
     explain();document.addEventListener('demo-shell-ready',explain);return ()=>document.removeEventListener('demo-shell-ready',explain);
   },[previewRate,trapResult?.addedMargin,trapResult?.existingLoss,trapResult?.marginLift]);
 
+  function openWorksheet() {
+    requestAnimationFrame(()=>{const section=document.getElementById('full-ledger');section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});});
+  }
+  const sourceName=isCsv?'CSV':isManual?'自建':mirroring?'临时试算':'内置';
   return <>
-    <TrialReceipt bundle={bundles.find(b=>b.key===SAMPLE_KEY)} onAdopt={values=>{
+    <TrialReceipt bundle={exampleBundle} inputs={receiptInputs} setInputs={setReceiptInputs} outcome={receipt}
+      onContinue={openWorksheet} worksheet={mirroring?null:{source,adoption:sim?s.adoption.neutral:null}} onAdopt={values=>{
       builtin.setScenario(prior=>({...prior,...values,compareKeys:prior.compareKeys}));
       changeSource('builtin');setTrapOpen(false);
       setFeedback('已带入试算条件。下方为内置工作台，可继续调整、比较和导出。');
-      requestAnimationFrame(()=>{const section=document.getElementById('full-ledger');section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});});
+      openWorksheet();
     }}/>
     <header className="ledger-intro" id="full-ledger" tabIndex={-1}>
-      <h2>完整工作台</h2><p>内置订单、自建商品或 CSV。这里保留你自己的输入，试算不会自动写入。</p>
+      <h2>完整工作台</h2>
+      <p>{mirroring?'跟随上方试算，暂未保存。在这里编辑后将单独保存草稿。':'沿用你的'+sourceName+'输入。上方试算独立计算，确认带入后才替换内置条件。'}</p>
     </header>
     <section className="trap-entry"><div><strong>销量增加，套餐还会亏吗？</strong><p>{currentCrossable?'用当前成本和折扣，试一次低采纳率。':'当前条件没有可跨越的平衡点，可用独立示例试算。'}</p></div>
     {canReplay&&<button className="btn" aria-expanded={trapOpen} onClick={()=>{setAboveThreshold(false);setTrapOpen(!trapOpen);}}>{trapOpen?'收起预演':'试一次盈利陷阱 →'}</button>}
     {trapResult&&<div className="trap-ledger" data-profit={trapResult.marginLift>0} role="status"><p>{currentCrossable?'当前算例预演':'独立示例'} · 采纳率 {pct(previewRate)}，平衡点 {adoptionLabel(threshold)}</p><strong>每 100 覆盖单净增毛利 {yuan(trapResult.marginLift*100)}</strong><p>每 100 个覆盖订单，新增贡献 {yuan(trapResult.addedMargin*100)}，既有顾客让利 {yuan(trapResult.existingLoss*100)}。只有新增贡献超过让利，净毛利才转正。</p><BreakEvenMeter current={previewRate} threshold={threshold}/><button className="btn" onClick={()=>{setAboveThreshold(previewRate<=threshold);}}>{previewRate>threshold?'回到低采纳率':'跨过平衡点 →'}</button><MarginBridge result={trapResult}/>{currentCrossable&&<button className="btn" onClick={()=>{set(p=>({...p,adoption:setAdoption(p.adoption,'neutral',previewRate)}));setInputEpoch(v=>v+1);setTrapOpen(false);}}>应用到当前输入</button>}</div>}</section>
     <p className="scenario-feedback" role="status">{feedback || storage || builtin.notice}</p>
     {(builtin.writeLocked||manualWriteLocked||csvLocked)&&<div className="draft-recovery" role="group" aria-label="恢复草稿自动保存"><p>检测到无法恢复的旧草稿，当前计算和导出可用。只有点击对应按钮，才会用本页输入替换该来源的旧值。</p>{builtin.writeLocked&&<button className="btn" onClick={()=>builtin.resumeSaving()}>用当前内置输入替换旧草稿并恢复保存</button>}{manualWriteLocked&&<button className="btn" onClick={()=>{setManualWriteLocked(false);setStorage('已选择用当前有效自建输入替换旧草稿。');}}>用当前自建输入替换旧草稿并恢复保存</button>}{csvLocked&&(csvDraft?<button className="btn" onClick={()=>setCsvLocked(false)}>用当前CSV基线替换旧值并恢复保存</button>:<p>旧CSV基线无法恢复，原值仍保留；重新导入有效基线后，再明确确认是否替换。</p>)}</div>}
-    <a className="scenario-result-jump" href="#scenario-result">{n ? <>当前中档增量毛利 <strong>{yuan(n.marginLift * 100)}</strong> / 100覆盖单</> : '输入补全后可查看增量账本'}<span>查看账本 ↓</span></a>
+    <a className="scenario-result-jump" href="#scenario-result">{n ? <>{sourceName} · 采纳 {pct(s.adoption.neutral)} · 增量毛利 <strong>{yuan(n.marginLift * 100)}</strong> / 100覆盖单</> : '输入补全后可查看增量账本'}<span>查看账本 ↓</span></a>
     <div className="grid g2 sim-work">
       <section className="card scenario-input" id="scenario-input" aria-labelledby="scenario-input-title">
         <div className="section-title"><div><p className="desk-eyebrow">搭一组条件</p><h2 id="scenario-input-title" className="sub">卖什么，优惠多少？</h2></div><button className="btn" onClick={() => { setFeedback(''); setInvalid({}); setInputEpoch(v => v + 1); if(isCsv)changeSource('manual');else if (isManual) setManual(initialManual()); else builtin.reset(); }}>{isCsv?'回到手工算例':'恢复本来源默认'}</button></div>
@@ -115,9 +126,9 @@ export default function Simulator({ bundles }) {
       </section>
       <section className="card scenario-output" id="scenario-result" aria-live="polite">
         <div className="section-title"><div><p className="desk-eyebrow">同口径核账</p><h2 className="sub">新增贡献，抵得过让利吗？</h2></div><span className="small">中档假设</span></div>
-        <p className="unit-note">每 100 个覆盖订单 · 归一比较单位，不是观测订单数</p>
+        <p className="unit-note">每 100 个覆盖订单 · 归一比较单位 · 未扣额外处理费</p>
         {error ? <div className="input-error" role="alert"><h3>这组算例还不能计算</h3><p>{error}</p><p>请补全输入，旧结果不作为当前结果展示或导出。人群基线在左侧「核实人群、成本与让利」内。</p></div> : <>
-          <div className="margin-total"><span>当前草稿 · 增量毛利</span><strong className="tnum" data-negative={n.marginLift < 0}>{yuan(n.marginLift * 100)}</strong><small>{n.marginLift > 0 ? '条件下为正，尚需验证' : n.marginLift < 0 ? '新增贡献未抵消让利或采纳本身损失' : '当前收支相抵'}</small></div>
+          <div className="margin-total"><span>{sourceName} · 采纳 {pct(s.adoption.neutral)} · 增量毛利</span><strong className="tnum" data-negative={n.marginLift < 0}>{yuan(n.marginLift * 100)}</strong><small>{n.marginLift > 0 ? '条件下为正，尚需验证' : n.marginLift < 0 ? '新增贡献未抵消让利或采纳本身损失' : '当前收支相抵'}</small></div>
           <MarginBridge result={n}/><div className="ledger"><p><span><i aria-hidden="true">＋</i>新增毛利贡献</span><b>{yuan(n.addedMargin * 100)}</b></p><p><span><i aria-hidden="true">−</i>既有顾客让利损失</span><b>−{yuan(n.existingLoss * 100)}</b></p><p className="ledger-balance"><span><i aria-hidden="true">＝</i>增量毛利</span><b data-negative={n.marginLift < 0}>{yuan(n.marginLift * 100)}</b></p></div>
           <p className="small">毛利未扣除履约、库存与运营成本。</p>
           <details className="economic-details" open><summary>看清盈亏边界</summary><div className="economic-boundaries" aria-label="两项盈亏边界">

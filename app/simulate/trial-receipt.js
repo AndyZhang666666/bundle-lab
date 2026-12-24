@@ -1,7 +1,7 @@
 "use client";
 import {adoptionLabel} from "@/lib/economic-diagnosis";
 import {useEffect,useState,useSyncExternalStore} from 'react';
-import {baseInputs,readReceipt,validPercent,publicReceipt,centCheck} from '@/lib/public-receipt';
+import {baseInputs,readReceipt,validPercent,centCheck} from '@/lib/public-receipt';
 import {discountBoundaryLabel} from '@/lib/economic-diagnosis';
 
 const money=n=>(n<0?'−':n>0?'+':'')+'¥'+Math.abs(n*100).toFixed(2);
@@ -23,23 +23,30 @@ function adjustUrl(values){
   }
   history.replaceState(history.state,'',url);
 }
-export default function TrialReceipt({bundle,onAdopt}){
+export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,onContinue,worksheet}){
   const english=useSyncExternalStore(sub,()=>document.documentElement.lang==='en',()=>false);
   const t=(a,b)=>english?b:a;
   const [fee,setFee]=useState(false);
-  const [inputs,setInputs]=useState(baseInputs),[problem,setProblem]=useState(false);
+  const [problem,setProblem]=useState(false);
   useEffect(()=>{
     function restore(){const next=restorePublic();setFee(false);setInputs(next.inputs);setProblem(next.invalid);}
     restore();window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
-  const outcome=publicReceipt(bundle,inputs);
+
   function change(patch){
     const next={...inputs,...patch};setProblem(false);setInputs(next);
     adjustUrl(Object.values(next).every(validPercent)?next:null);
   }
   if(!bundle)return <p>{t('示例组合不可用，请使用下方工作台。','Sample unavailable. Use the worksheet below.')}</p>;
   const net=outcome?.net, stress=centCheck(outcome);
+  const draft=worksheet&&({
+    builtin:t('内置','Built-in'),
+    manual:t('自建','Custom'),
+    csv:'CSV'
+  })[worksheet.source];
+  const draftRate=worksheet?.adoption==null?t('待补全','Incomplete'):(+(worksheet.adoption*100).toFixed(4)+'%');
+  const trialRate=outcome?Number(inputs.adoption)+'%':'—';
   const percent=(key,label,steps)=><div className="receipt-field">
     <label htmlFor={'receipt-'+key}>{label}</label>
     <div className="receipt-value"><input id={'receipt-'+key} autoComplete="off" maxLength={8} type="text" inputMode="decimal"
@@ -73,7 +80,7 @@ export default function TrialReceipt({bundle,onAdopt}){
       <p>{t('原本买齐约 ','Already buying both ')}{(bundle.hitRate*100).toFixed(1)}% · {t('领折扣 100% · 成本率 40%','100% redeem · 40% cost')}</p>
     </section>
     <section className="receipt-ledger" data-state={sign} aria-live="polite" aria-atomic="true">
-      <p>{t('每 100 个覆盖订单 · 增量毛利','Incremental gross margin per 100 covered orders')}</p>
+      <p>{t('每百单增量毛利','Gross margin change per 100 orders')} · {t('采纳','Adoption')} {trialRate} · {t('未扣处理费','Before handling')}</p>
       {net?<><dl>{printLine(t('新增贡献','New margin'),net.addedMargin)}
       {printLine(t('既有让利','Discounts'),-net.existingLoss)}</dl>
       <div className="receipt-net"><b>{net.marginLift>0?t('抵过让利','Net gain'):net.marginLift<0?t('未抵过让利','Net loss'):t('持平','Even')}</b>
@@ -98,9 +105,14 @@ export default function TrialReceipt({bundle,onAdopt}){
         <span>{t('折扣 ','Discount ')}{assumptions.discount*100}%</span><strong>{money(net.marginLift)}</strong></button>)}
     </section>}
     <div className="receipt-post"><p>{t('两条以零为中心，箭头表示超出 ±¥100。净额用原始值计算，分项舍入可能差 ¥0.01。未扣履约、库存与运营成本。','Bars share a zero line. Arrows mark values beyond ±¥100. Net uses unrounded values, so totals may differ by ¥0.01. Fulfilment, inventory and operating costs excluded.')}</p>
+    <div className="receipt-routes">
+    {worksheet&&<button className="existing-receipt" onClick={onContinue}>
+      {t('查看','View ')}{draft}{t('草稿',' draft')} · {draftRate} ↓
+    </button>}
     {outcome&&<button className="transfer-receipt" onClick={()=>{
       const consent=window.confirm(t('将这张小票的组合、折扣、采纳、成本与领折扣率带入下方内置工作台并替换当前内置假设。额外处理费仅供预演，不计入账本。自建、CSV 和冻结方案保留。确认带入？','Replace the built-in worksheet assumptions with this example, excluding the optional fee? Custom inputs, CSV and frozen plans stay intact.'));
       if(consent)onAdopt(outcome.assumptions);
-    }}>{t('带入完整工作台 ↓','Use in worksheet ↓')}</button>}</div>
+    }}>{t('带入完整工作台','Use in worksheet')} · {trialRate} ↓</button>}
+    </div></div>
   </section>;
 }

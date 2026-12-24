@@ -98,3 +98,16 @@ body:has(.trial-receipt) main.wrap {padding-top:clamp(12px,2vw,24px)}
 .stress-amount[data-loss=false] b {color:var(--good)}
 .receipt-stress p {font-size:14px;line-height:1.55;margin:.25rem 0}
 .receipt-stress a {display:inline-flex;align-items:center;min-height:44px;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.receipt-routes{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.receipt-post .transfer-receipt{flex:0 1 auto}
+.receipt-post .existing-receipt{color:var(--ink)}
+.receipt-routes button{min-height:44px}
+@media(max-width:767px){
+ .receipt-routes{display:grid;grid-template-columns:1fr}
+ .receipt-routes .transfer-receipt{grid-row:1}
+ .receipt-routes .existing-receipt{grid-row:2}
+}
+@media(prefers-reduced-motion:no-preference){
+ .receipt-stress .stress-amount,.contrast-readout header strong{animation:resolve-amount 200ms ease-out}
+ @keyframes resolve-amount{from{opacity:.3;transform:translateY(-3px)}}
+}
