@@ -50,3 +50,30 @@ test('sensitivity preview freezes its result and requires the full baseline to s
   assert.equal(sensitivityPreviewIsCurrent(fresh, b, changed), true);assert.equal(confirmSensitivityPreview(fresh, b, changed).marginLift, sensitivityPoint(b, changed, .2, .4).marginLift);
   const confirmation = confirmSensitivityPreview(preview, b, d);confirmation.assumptions.costRatio = .9;assert.equal(JSON.stringify(preview), frozen);
 });
+
+import { strategiesReport } from '../lib/strategies.js';
+
+test('confirmed reasons follow snapshot IDs, not column index or the last selected text',()=>{
+  const initial=addStrategy(addStrategy(emptyStrategies(),make(.06)),make(.12,'b'));
+  const a=chooseStrategy(initial,'a','A 是唯一盈利方案');
+  const b=decodeStrategies(JSON.stringify(chooseStrategy(a,'b')));
+  assert.equal(b.reason,'');
+  assert.equal(strategiesReport(b).reasonStatus,'missing');
+  assert.doesNotMatch(strategiesMarkdown(b),/唯一盈利/);
+  assert.doesNotMatch(JSON.stringify(strategiesReport(b)),/唯一盈利/);
+  const both=chooseStrategy(b,'b','B 只作为压力情境');
+  assert.equal(chooseStrategy(decodeStrategies(JSON.stringify(both)),'a').reason,a.reason);
+  assert.equal(removeStrategy(both,'a').reason,'B 只作为压力情境');
+  assert.equal(chooseStrategy(chooseStrategy(both,'b',''),'a').reason,a.reason);
+  assert.throws(()=>decodeStrategies(JSON.stringify({...both,selectedId:'a'})),/不匹配/);
+});
+
+test('V1 global reason stays recoverable locally but never becomes a V2 decision',()=>{
+  const initial=addStrategy(addStrategy(emptyStrategies(),make(.06)),make(.12,'b'));
+  const old={version:1,snapshots:initial.snapshots,selectedId:'b',reason:'仅支持 A'};
+  const fresh=decodeStrategies(JSON.stringify(old));
+  assert.equal(fresh.unassigned,old.reason);
+  assert.equal(fresh.reason,'');
+  assert.doesNotMatch(JSON.stringify(strategiesReport(fresh)),/仅支持/);
+  assert.deepEqual(decodeStrategies(JSON.stringify(fresh)),fresh);
+});
