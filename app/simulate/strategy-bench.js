@@ -1,10 +1,11 @@
 "use client";
+import {adoptionLabel,rateLabel} from "@/lib/economic-diagnosis";
 import { useEffect, useMemo, useState } from 'react';
 import {useTabDraft} from '@/lib/use-tab-draft';
 import { downloadText } from '@/lib/scenario';
 import { STRATEGY_KEY, MAX_STRATEGIES, emptyStrategies, createStrategy, addStrategy, removeStrategy, chooseStrategy, decodeStrategies, strategyResult, differences, strategiesReport, strategiesMarkdown, nextStrategyName, nextStrategySlot, saveSensitivityPreview } from '@/lib/strategies';
 const money = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}¥${Math.abs(n).toFixed(2)}`;
-const pct = n => n === null ? '不可达' : `${(n * 100).toFixed(1)}%`;
+const pct = n => n === null ? '不可达' : rateLabel(n);
 
 const NO_PENDING_REASONS={entries:''};
 function pendingNotes(raw, snapshots) {
@@ -54,7 +55,7 @@ export default function StrategyBench({ bundle, assumptions, source, valid, onLo
       <tr><th scope="row">新增毛利贡献</th>{results.map((r, i) => <td key={state.snapshots[i].id}>{money(r.addedMargin)}</td>)}</tr>
       <tr><th scope="row">既有顾客让利</th>{results.map((r, i) => <td key={state.snapshots[i].id}>−¥{r.existingLoss.toFixed(2)}</td>)}</tr>
       <tr className="strategy-net"><th scope="row">增量毛利</th>{results.map((r, i) => <td key={state.snapshots[i].id} data-negative={r.marginLift < 0}>{money(r.marginLift)}{i > 0 && <span className="strategy-delta">较 A {money(r.marginLift - results[0].marginLift)}</span>}</td>)}</tr>
-      <tr><th scope="row">平衡采纳率</th>{results.map((r, i) => <td key={state.snapshots[i].id}>{pct(r.breakEven.rate)}{r.breakEven.reason && <span className="strategy-source">{r.breakEven.reason}</span>}</td>)}</tr>
+      <tr><th scope="row">平衡采纳率</th>{results.map((r, i) => <td key={state.snapshots[i].id}>{adoptionLabel(r.breakEven.rate)}{r.breakEven.reason && <span className="strategy-source">{r.breakEven.reason}</span>}</td>)}</tr>
       <tr><th scope="row">相对 A 改了什么</th>{state.snapshots.map((s, i) => <td key={s.id}>{i === 0 ? <span className="small">固定比较起点</span> : <ul className="strategy-changes">{differences(state.snapshots[0], s).map(t => <li key={t}>{t}</li>)}</ul>}<details className="strategy-assumptions"><summary>完整输入与来源</summary><p>已买齐 {pct(s.bundle.hitRate)} · 成本 {pct(s.assumptions.costRatio)} · 领折扣 {pct(s.assumptions.existingRedemption)}</p><p>覆盖人群平均原消费 ¥{s.bundle.partialSpend.toFixed(2)}；低／中／高采纳 {Object.values(s.assumptions.adoption).map(pct).join(' / ')}。</p><p>{s.modelVersion} · {s.createdAt.slice(0, 10)}</p></details></td>)}</tr>
       <tr className="strategy-choice-row"><th scope="row">你的选择<span className="strategy-source">独立于当前草稿</span></th>{state.snapshots.map(s => <td key={s.id}><button className="btn" data-on={state.selectedId === s.id} aria-pressed={state.selectedId === s.id} disabled={!valid || !ready || !draftStatus.ready} onClick={() => { persist(chooseStrategy(state, s.id), `已选择「${s.name}」，可记录理由并带走比较卡。`); }}>{state.selectedId === s.id ? '已选择' : '选择这份方案'}</button></td>)}</tr>
     </tbody></table></div>

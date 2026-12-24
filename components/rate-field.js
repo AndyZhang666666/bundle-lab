@@ -7,9 +7,9 @@ import { NumberField, Group, Button, Slider, SliderTrack, SliderThumb } from 're
 // Slider shares the same validated value. Empty/invalid text never replaces a draft.
 export default function RateField({ label, value, onChange, onInvalid, basis }) {
   const id = useId();
-  const [draft, setDraft] = useState(String(Math.round(value * 10000) / 100));
+  const [draft, setDraft] = useState(String(Math.round(value * 1000000) / 10000));
   const invalid = draft.trim() === '' || !Number.isFinite(Number(draft)) || Number(draft) < 0 || Number(draft) > 100;
-  useEffect(() => setDraft(String(Math.round(value * 10000) / 100)), [value]);
+  useEffect(() => setDraft(String(Math.round(value * 1000000) / 10000)), [value]);
   const edit = raw => {
     setDraft(raw);
     const valid = raw.trim() !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0 && Number(raw) <= 100;

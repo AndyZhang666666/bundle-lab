@@ -1,4 +1,5 @@
 "use client";
+import {adoptionLabel} from "@/lib/economic-diagnosis";
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {baseInputs,readReceipt,validPercent,publicReceipt,centCheck} from '@/lib/public-receipt';
 import {discountBoundaryLabel} from '@/lib/economic-diagnosis';
@@ -77,7 +78,7 @@ export default function TrialReceipt({bundle,onAdopt}){
       {printLine(t('既有让利','Discounts'),-net.existingLoss)}</dl>
       <div className="receipt-net"><b>{net.marginLift>0?t('抵过让利','Net gain'):net.marginLift<0?t('未抵过让利','Net loss'):t('持平','Even')}</b>
         <strong data-receipt-net>{money(net.marginLift)}</strong></div>
-      <p className="receipt-limits">{t('临界折扣','Discount limit')} <b>{discountBoundaryLabel(outcome.boundary)}</b>　{t('临界采纳率','Adoption needed')} <b>{be.rate==null?t('不可达','Unreachable'):(be.rate*100).toFixed(1)+'%'}</b></p>
+      <p className="receipt-limits">{t('临界折扣','Discount limit')} <b>{discountBoundaryLabel(outcome.boundary)}</b>　{t('采纳率至少','Adoption needed')} <b>{be.rate==null?t('不可达','Unreachable'):adoptionLabel(be.rate)}</b></p>
       <div className="receipt-stress">
         <button type="button" aria-pressed={fee} onClick={()=>setFee(!fee)}>
           {fee?t('撤去假设','Remove cost'):t('每个覆盖订单多花 1 分钱，还赚吗？','Add ¥0.01 per covered order?')}
