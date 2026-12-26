@@ -1,0 +1,13 @@
+.goal-lab{margin:20px 0;padding:17px 0 12px;border-block:1px solid currentColor;font-variant-numeric:tabular-nums}
+.goal-lab h3{font-size:20px;margin:0 0 12px}.goal-lab p,.goal-lab dt,.goal-lab a,.goal-filters label{font-size:13px;line-height:1.6}
+.goal-filters,.goal-lab dl,.goal-amount{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between}
+.goal-filters label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.goal-filters input:not([type=checkbox]){width:110px;max-width:100%;font:inherit;font-size:16px;border:1px solid currentColor;border-radius:3px;padding:8px;background:transparent;color:inherit}
+.goal-filters input[type=checkbox]{width:18px;height:18px;accent-color:#185641}
+.goal-amount{background:#863e22;color:#fffaf0;padding:14px;font-size:13px;line-height:1.65;margin-top:12px}
+.goal-amount[data-met=true]{background:#174b40}.goal-amount strong{display:block;font:600 27px/1.35 Georgia,serif;color:inherit}
+.goal-lab dd{margin:3px 0 0;font-size:21px;font-weight:650}.goal-lab dl{justify-content:flex-start;gap:14px 28px}
+.sensitivity-table td button[data-met=true]{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+.receipt-diff .goal-extra,.receipt-post .goal-extra{font-size:13px;line-height:1.55;margin:5px 0}
+.trial-receipt .receipt-post .goal-save{border:0;border-bottom:1px solid currentColor;background:none;cursor:pointer;color:inherit;padding:6px 0;min-height:44px;font:inherit}
+
