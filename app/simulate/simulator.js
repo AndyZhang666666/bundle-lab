@@ -7,6 +7,8 @@ import { setAdoption, downloadText } from '@/lib/scenario';
 import { MANUAL_KEY, SOURCE_KEY, initialManual, manualBundle, decodeManual, copyToManual, assumptionReport, assumptionMarkdown } from '@/lib/manual-scenario';
 import { strategyToManual } from '@/lib/strategies';
 import { readProtectedDraft, writeProtectedDraft } from '@/lib/draft-guard';
+import GoalCheck from './goal-check';
+import {decision,decisionNote} from '@/lib/decision';
 import TrialReceipt from './trial-receipt';
 import {SAMPLE_KEY,baseInputs,publicReceipt} from '@/lib/public-receipt';
 import useScenario from '@/components/use-scenario';
@@ -31,6 +33,9 @@ const Slider = RateField;
 
 export default function Simulator({ bundles }) {
   const exampleBundle=bundles.find(b=>b.key===SAMPLE_KEY);
+  const [fee,setFee]=useState(false);
+  const [worksheetFee,setWorksheetFee]=useState(false);
+  const [goal,setGoal]=useState('0');
   const [receiptInputs,setReceiptInputs]=useState(baseInputs);
   const receipt=useMemo(()=>publicReceipt(exampleBundle,receiptInputs),[exampleBundle,receiptInputs]);
   const builtin = useScenario(bundles, exampleBundle ? receipt?.assumptions || null : undefined), [source, setSource] = useState('builtin'), [manual, setManual] = useState(initialManual), [ready, setReady] = useState(false), [manualWriteLocked, setManualWriteLocked] = useState(false), [storage, setStorage] = useState(''), [feedback, setFeedback] = useState(''), [invalid, setInvalid] = useState({}), [inputEpoch, setInputEpoch] = useState(0);
@@ -51,8 +56,14 @@ export default function Simulator({ bundles }) {
   const { picked, sim, error } = state, n = sim?.scenarios.neutral, be = sim?.breakEven;
   const sourceLabel = isCsv ? (csvDraft?.provenance||'CSV基线尚未确认') : isManual ? (typeof manual.provenance === 'string' ? manual.provenance.slice(0, 240) : manual.copied ? '从演示组合复制的待核实个人假设' : '用户自建假设；未经观测验证') : '内置合成订单 + 行为假设';
   const scenarioSource={kind:isCsv?'csv':isManual?'manual':'builtin',label:sourceLabel,...(isCsv?{baseline:csvDraft.baseline}:isManual&&manual.manualBaseline?{manualBaseline:manual.manualBaseline}:{})};
-  const report = sim ? {...assumptionReport(picked,s,sourceLabel,isCsv?'csv':isManual?'manual':'builtin'),validationPlans:validationPlans.map(validationPlanReport)} : null;
-  const markdown = report ? assumptionMarkdown(report) : '';
+  useEffect(()=>{
+    if(mirroring&&ready&&builtin.ready)setWorksheetFee(fee);
+  },[fee,mirroring,ready,builtin.ready]);
+  const applies=mirroring?fee:worksheetFee;
+  const check=sim&&decision(picked,s,applies,goal);
+  const ledger=sim&&assumptionReport(picked,s,sourceLabel,scenarioSource.kind);
+  const report = check ? {decision:check,...ledger,validationPlans:validationPlans.map(validationPlanReport)} : null;
+  const markdown = report ? assumptionMarkdown(report).replace('# 套餐假设卡','# 套餐假设卡\n\n'+decisionNote(check)) : '';
   const changeSource = v => { setSource(v); setInvalid({}); setFeedback(''); setInputEpoch(n => n + 1); };
   const onInvalid = (label, bad) => setInvalid(old => ({ ...old, [label]: bad }));
   const editItem = (i, k, v) => {setFeedback('');setManual(old => ({ ...old, manualBaseline:undefined, items: old.items.map((item, j) => i === j ? { ...item, [k]: v } : item) }));};
@@ -87,8 +98,9 @@ export default function Simulator({ bundles }) {
   const sourceName=isCsv?'CSV':isManual?'自建':mirroring?'临时试算':'内置';
   return <>
     <TrialReceipt bundle={exampleBundle} inputs={receiptInputs} setInputs={setReceiptInputs} outcome={receipt}
+      fee={fee} setFee={flag=>{setFee(flag);if(mirroring&&ready&&builtin.ready)setWorksheetFee(flag)}}
       onContinue={openWorksheet} worksheet={mirroring?null:{source,adoption:sim?s.adoption.neutral:null}} onAdopt={values=>{
-      builtin.setScenario(prior=>({...prior,...values,compareKeys:prior.compareKeys}));
+      setWorksheetFee(fee);setGoal('0');builtin.setScenario(prior=>({...prior,...values,compareKeys:prior.compareKeys}));
       changeSource('builtin');setTrapOpen(false);
       setFeedback('已带入试算条件。下方为内置工作台，可继续调整、比较和导出。');
       openWorksheet();
@@ -129,11 +141,20 @@ export default function Simulator({ bundles }) {
         <p className="unit-note">每 100 个覆盖订单 · 归一比较单位 · 未扣额外处理费</p>
         {error ? <div className="input-error" role="alert"><h3>这组算例还不能计算</h3><p>{error}</p><p>请补全输入，旧结果不作为当前结果展示或导出。人群基线在左侧「核实人群、成本与让利」内。</p></div> : <>
           <div className="margin-total"><span>{sourceName} · 采纳 {pct(s.adoption.neutral)} · 增量毛利</span><strong className="tnum" data-negative={n.marginLift < 0}>{yuan(n.marginLift * 100)}</strong><small>{n.marginLift > 0 ? '条件下为正，尚需验证' : n.marginLift < 0 ? '新增贡献未抵消让利或采纳本身损失' : '当前收支相抵'}</small></div>
+          <GoalCheck goal={goal} setGoal={setGoal} fee={applies} setFee={flag=>{
+            setWorksheetFee(flag);
+            if(mirroring){
+              setFee(flag);
+              const url=new URL(location.href);
+              if(flag)url.searchParams.set('fee','1');else url.searchParams.delete('fee');
+              history.replaceState(history.state,'',url);
+            }
+          }} result={check}/>
           <MarginBridge result={n}/><div className="ledger"><p><span><i aria-hidden="true">＋</i>新增毛利贡献</span><b>{yuan(n.addedMargin * 100)}</b></p><p><span><i aria-hidden="true">−</i>既有顾客让利损失</span><b>−{yuan(n.existingLoss * 100)}</b></p><p className="ledger-balance"><span><i aria-hidden="true">＝</i>增量毛利</span><b data-negative={n.marginLift < 0}>{yuan(n.marginLift * 100)}</b></p></div>
           <p className="small">毛利未扣除履约、库存与运营成本。</p>
           <details className="economic-details" open><summary>看清盈亏边界</summary><div className="economic-boundaries" aria-label="两项盈亏边界">
             <BreakEvenMeter current={s.adoption.neutral} threshold={be.rate} reason={be.reason} />
-            <section className="economic-diagnosis" aria-label="经营取舍诊断"><h3>折扣最多让到哪里？</h3><p className="boundary-number">{discountBoundaryLabel(report.diagnosis.discountBoundary)}<span>固定当前采纳与成本的边界</span></p><p>{report.diagnosis.text}</p><p className="small">{report.diagnosis.limits}</p></section>
+            <section className="economic-diagnosis" aria-label="经营取舍诊断"><h3>折扣最多让到哪里？</h3><p className="boundary-number">{discountBoundaryLabel(ledger.diagnosis.discountBoundary)}<span>固定当前采纳与成本的边界</span></p><p>{ledger.diagnosis.text}</p><p className="small">{ledger.diagnosis.limits}</p></section>
           </div></details>
           <a className="sensitivity-jump" href="#sensitivity-map">查看折扣 × 采纳矩阵 <span aria-hidden="true">↓</span></a>
           <ScenarioBars data={['conservative', 'neutral', 'optimistic'].map((k, i) => ({ name: ['低档', '中档', '高档'][i] + ' ' + pct(s.adoption[k]), value: sim.scenarios[k].marginLift * 100 }))} fmt="yuan2" height={170} />
@@ -145,7 +166,7 @@ export default function Simulator({ bundles }) {
         <details className="assumption-export"><summary>带走当前假设与验证计划</summary><p className="small">包含本次输入、结果和待验证条件，附独立冻结的已保存计划；多方案比较卡在下方单独导出。</p><div className="scenario-actions"><button className="btn" disabled={!report || !ready} onClick={async () => { try { await navigator.clipboard.writeText(markdown); setFeedback('假设卡已复制。'); } catch { setFeedback('浏览器不允许复制，请下载 Markdown。'); } }}>复制假设卡</button><button className="btn" disabled={!report || !ready} onClick={() => downloadText(markdown, '套餐假设卡.md', 'text/markdown;charset=utf-8')}>下载 Markdown</button><button className="btn" disabled={!report || !ready} onClick={() => downloadText(JSON.stringify(report, null, 2), 'bundle-assumptions.json', 'application/json')}>导出 JSON</button></div></details>
       </section>
     </div>
-    <StrategyBench bundle={picked} assumptions={s} source={scenarioSource} valid={!!sim && ready} onLoad={loadSnapshot} validationPlans={validationPlans} renderPreview={saveProps=>sim&&<SensitivityMap key={`${source}-${picked.key}-${picked.items.join('|')}`} bundle={picked} assumptions={s} source={scenarioSource} {...saveProps} onApply={point => { set(p => ({ ...p, discount: point.discount, adoption: setAdoption(p.adoption, 'neutral', point.adoption) })); setFeedback(`已应用折扣 ${pct(point.discount)}、中档采纳 ${pct(point.adoption)}；低／高档随之保持递增。已保留方案不变。`); }}/>} />
+    <StrategyBench bundle={picked} assumptions={s} source={scenarioSource} valid={!!sim && ready} onLoad={loadSnapshot} validationPlans={validationPlans} renderPreview={saveProps=>sim&&<SensitivityMap decision={check} key={`${source}-${picked.key}-${picked.items.join('|')}`} bundle={picked} assumptions={s} source={scenarioSource} {...saveProps} onApply={point => { set(p => ({ ...p, discount: point.discount, adoption: setAdoption(p.adoption, 'neutral', point.adoption) })); setFeedback(`已应用折扣 ${pct(point.discount)}、中档采纳 ${pct(point.adoption)}；低／高档随之保持递增。已保留方案不变。`); }}/>} />
     <ValidationPlan bundle={picked} assumptions={s} source={{kind:isCsv?'csv':isManual?'manual':'builtin',label:sourceLabel,...(isCsv?{baseline:csvDraft.baseline}:isManual&&manual.manualBaseline?{manualBaseline:manual.manualBaseline}:{})}} valid={!!sim&&ready} onPlansChange={setValidationPlans} onApplyObservation={(o,p)=>{const next=copyToManual(p.bundle,p.assumptions);if(o.treatment.adoption!=null)next.adoption=setAdoption(next.adoption,'neutral',o.treatment.adoption);if(o.treatment.redemption!=null)next.existingRedemption=o.treatment.redemption;next.provenance=`由「${p.fields.title}」观察${o.id.slice(0,12)}的已知比例复制；用户录入、非因果结论`;setManual(next);changeSource('manual');setFeedback('已由冻结计划和试验组已知比例创建新手工假设；旧计划和方案未改，请核对后另存方案。');}}/>
     {!isCustom && !error && <details className="builtin-comparison"><summary>从合成订单里比较其他组合</summary><p className="small">最多三个组合，排序按合成覆盖量 × 每单增量。各组合有重叠，不能相加。上方方案表按100单统一比较，与此表覆盖量排序不同。</p><div className="compare-picks">{bundles.map(b => <label key={b.key}><input type="checkbox" checked={s.compareKeys.includes(b.key)} disabled={!s.compareKeys.includes(b.key) && s.compareKeys.length >= 3} onChange={() => set(p => ({ ...p, compareKeys: p.compareKeys.includes(b.key) ? p.compareKeys.filter(k => k !== b.key) : [...p.compareKeys, b.key] }))} />{b.items.join(' + ')}</label>)}</div><div className="card tbl-scroll" role="region" aria-label="组合毛利比较" tabIndex={0}><table className="tbl"><thead><tr><th>组合</th><th>合成覆盖量</th><th>Δ毛利 / 100覆盖单</th><th>覆盖量 × Δ毛利 / 单</th><th>平衡采纳率</th></tr></thead><tbody>{compare.map(b => <tr key={b.key}><th>{b.items.join(' + ')}</th><td>{b.matchedCount}</td><td>{yuan(b.scenarios.neutral.marginLift * 100)}</td><td>{yuan(b.expectedValue)}</td><td>{b.breakEven.rate == null ? '不可达' : adoptionLabel(b.breakEven.rate)}</td></tr>)}</tbody></table></div><p><Link href="/playbook/">用内置假设查看建议 →</Link> · <Link href="/">订单分析与组合发现 →</Link></p></details>}
   </>;

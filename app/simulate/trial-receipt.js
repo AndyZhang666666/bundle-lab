@@ -1,4 +1,6 @@
 "use client";
+import {decision,decisionNote} from '@/lib/decision';
+import {downloadText} from '@/lib/scenario';
 import {observationContrast,summarizeObservationGroup} from "@/lib/validation-plans";
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {baseInputs,readReceipt,validPercent,centCheck} from '@/lib/public-receipt';
@@ -13,11 +15,11 @@ function sub(callback){
 function restorePublic(){
   return readReceipt(location.search);
 }
-function adjustUrl(values){
+function adjustUrl(values,fee){
   const url=new URL(location.href);
-  for(const key of ['sample','discount','adoption','v'])url.searchParams.delete(key);
+  for(const key of ['sample','discount','adoption','v','fee'])url.searchParams.delete(key);
   if(values){
-    url.searchParams.set('v','1');
+    url.searchParams.set('v','1');if(fee)url.searchParams.set('fee','1');
     url.searchParams.set('sample','cola-rice');
     for(const key of ['discount','adoption'])url.searchParams.set(key,asRatio(values[key]));
   }
@@ -52,20 +54,20 @@ function Counterfactual({t}){
   </details>;
 }
 
-export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,onContinue,worksheet}){
+export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,onContinue,worksheet,fee,setFee}){
   const english=useSyncExternalStore(sub,()=>document.documentElement.lang==='en',()=>false);
   const t=(a,b)=>english?b:a;
-  const [fee,setFee]=useState(false);
+
   const [problem,setProblem]=useState(false);
   useEffect(()=>{
-    function restore(){const next=restorePublic();setFee(false);setInputs(next.inputs);setProblem(next.invalid);}
+    function restore(){const next=restorePublic();setFee(!!next.fee);setInputs(next.inputs);setProblem(next.invalid);}
     restore();window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
 
-  function change(patch){
+  function change(patch,active=fee){
     const next={...inputs,...patch};setProblem(false);setInputs(next);
-    adjustUrl(Object.values(next).every(validPercent)?next:null);
+    adjustUrl(Object.values(next).every(validPercent)?next:null,active);
   }
   if(!bundle)return <p>{t('示例组合不可用，请使用下方工作台。','Sample unavailable. Use the worksheet below.')}</p>;
   const net=outcome?.net, stress=centCheck(outcome);
@@ -86,6 +88,10 @@ export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,on
     {!validPercent(inputs[key])&&<small id={'error-'+key} role="alert">{t('填 0 到 100，最多四位小数。','Enter 0–100 with up to four decimals.')}</small>}
   </div>;
   const pair=outcome?.alternatives;
+  const rates=pair?.map(v=>+(v.assumptions.discount*100).toFixed(4)+'%').join(' → ');
+  const extra=outcome?.trade?.additional;
+  const target=outcome&&decision(bundle,outcome.assumptions,fee,0);
+  const number=n=>+(n*100).toFixed(4);
   const delta=pair?pair[1].net.marginLift-pair[0].net.marginLift:0;
   const be=outcome?.breakEven;
   const sign=net?(net.marginLift>0?'positive':net.marginLift<0?'negative':'zero'):'pending';
@@ -99,7 +105,7 @@ export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,on
   return <section aria-labelledby="receipt-title" className="trial-receipt">
     <header><div><small>{t('合成订单 · 独立试算','Synthetic orders · standalone trial')}</small>
       <h1 id="receipt-title">{t('可乐＋鸡腿饭','Cola + chicken rice')} <span>¥{bundle.listPrice}</span></h1></div>
-      <button onClick={()=>{setFee(false);change(baseInputs)}}>{t('恢复默认值','Reset example')} ↺</button></header>
+      <button onClick={()=>{setFee(false);change(baseInputs,false)}}>{t('恢复默认值','Reset example')} ↺</button></header>
     {problem&&<p role="status">{t('链接参数无效。已打开默认样例，已有草稿保留。','Invalid link. Showing the default example. Saved drafts are intact.')}</p>}
     <div className="receipt-desk">
     <section className="receipt-inputs" aria-label={t('试算条件','Trial inputs')}>
@@ -116,7 +122,7 @@ export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,on
         <strong data-receipt-net>{money(net.marginLift)}</strong></div>
       <p className="receipt-limits">{t('临界折扣','Discount limit')} <b>{discountBoundaryLabel(outcome.boundary)}</b>　{t('采纳率至少','Adoption needed')} <b>{be.rate==null?t('不可达','Unreachable'):adoptionLabel(be.rate)}</b></p>
       <div className="receipt-stress">
-        <button type="button" aria-pressed={fee} onClick={()=>setFee(!fee)}>
+        <button type="button" aria-pressed={fee} onClick={()=>{setFee(!fee);change({},!fee)}}>
           {fee?t('撤去假设','Remove cost'):t('每个覆盖订单多花 1 分钱，还赚吗？','Add ¥0.01 per covered order?')}
         </button>
         {fee&&<div>
@@ -129,18 +135,23 @@ export default function TrialReceipt({bundle,inputs,setInputs,outcome,onAdopt,on
     </section></div>
     {pair&&<section className="receipt-diff">
       <div><h2>{t('保持采纳率 ','Hold adoption at ')}{Number(inputs.adoption)}%{t('，多让两个百分点？',' — discount two more points?')}</h2>
-      <p>{t('6% → 8%，每 100 单净增毛利变化 ','6% → 8%, net change per 100 orders ')}<b>{money(delta)}</b></p></div>
-      {pair.map(({net,assumptions})=><button key={assumptions.discount} data-loss={net.marginLift<0} aria-pressed={Number(inputs.discount)===assumptions.discount*100} onClick={()=>change({discount:String(assumptions.discount*100)})}>
-        <span>{t('折扣 ','Discount ')}{assumptions.discount*100}%</span><strong>{money(net.marginLift)}</strong></button>)}
+      <p>{fee&&t('扣费后 · ','After handling · ')}{rates}{t('，每百单变化 ', ', change per 100 ')}<b>{money(delta)}</b></p>
+      <p className="goal-extra">{extra===null?t('多让两个点后，即使全部补齐也赶不上当前毛利。','Even full adoption cannot match the current result.'):
+        t('要守住当前毛利，采纳率至少 '+number(outcome.trade.minimum)+'%，每百单约需再补齐 '+extra.toFixed(2)+' 单。','To hold margin, adoption must reach '+number(outcome.trade.minimum)+'% (about '+extra.toFixed(2)+' more completions per 100).')}</p></div>
+      {pair.map(({net,assumptions})=><button key={assumptions.discount} data-loss={net.marginLift<0} aria-pressed={Number(inputs.discount)===number(assumptions.discount)} onClick={()=>change({discount:String(number(assumptions.discount))})}>
+        <span>{t('折扣 ','Discount ')}{number(assumptions.discount)}%</span><strong>{money(net.marginLift-(fee ? .01 : 0))}</strong></button>)}
     </section>}
+    {outcome&&!pair&&<p>{t('再加两个百分点会超过 100%，请先降低折扣。','A two-point increase exceeds 100%. Reduce the discount first.')}</p>}
     <Counterfactual t={t}/>
     <div className="receipt-post"><p>{t('两条以零为中心，箭头表示超出 ±¥100。净额用原始值计算，分项舍入可能差 ¥0.01。未扣履约、库存与运营成本。','Bars share a zero line. Arrows mark values beyond ±¥100. Net uses unrounded values, so totals may differ by ¥0.01. Fulfilment, inventory and operating costs excluded.')}</p>
+    {target&&<button className="goal-save" onClick={()=>downloadText(['# 可乐＋鸡腿饭 · 合成订单试算','折扣 '+inputs.discount+'% · 采纳 '+inputs.adoption+'% · 成本率 40% · 已买齐约 '+(bundle.hitRate*100).toFixed(1)+'% · 领折扣率 100%',decisionNote(target),'下一步对照未发券组，核实自然补齐人数及实际处理费。'].join('\n\n'),'可乐鸡腿饭试算.md','text/markdown;charset=utf-8')}>{t('下载这张试算小票','Download this receipt (Chinese)')} ↓</button>}
+    {worksheet&&<p className="goal-extra">{t('下方工作台使用独立草稿。小票调整不会覆盖它，请确认要使用哪套条件。','The worksheet has a separate draft. Choose which inputs to use.')}</p>}
     <div className="receipt-routes">
     {worksheet&&<button className="existing-receipt" onClick={onContinue}>
       {t('查看','View ')}{draft}{t('草稿',' draft')} · {draftRate} ↓
     </button>}
     {outcome&&<button className="transfer-receipt" onClick={()=>{
-      const consent=window.confirm(t('将这张小票的组合、折扣、采纳、成本与领折扣率带入下方内置工作台并替换当前内置假设。额外处理费仅供预演，不计入账本。自建、CSV 和冻结方案保留。确认带入？','Replace the built-in worksheet assumptions with this example, excluding the optional fee? Custom inputs, CSV and frozen plans stay intact.'));
+      const consent=window.confirm(t('将这张小票的组合、折扣、采纳、成本与领折扣率带入下方内置工作台并替换当前内置假设。处理费选择一同带入本次目标检验，基准账仍保留。自建、CSV 和冻结方案保留。确认带入？','Replace the built-in worksheet assumptions with this example, including the separate handling check? Custom inputs, CSV and frozen plans stay intact.'));
       if(consent)onAdopt(outcome.assumptions);
     }}>{t('带入完整工作台','Use in worksheet')} · {trialRate} ↓</button>}
     </div></div>

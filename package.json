@@ -14,7 +14,7 @@
     "recall": "node scripts/recall.mjs",
     "robustness": "node scripts/robustness.mjs",
     "playbook:samples": "node scripts/playbook-samples.mjs",
-    "test:depth": "node --test scripts/test-economic-diagnosis.mjs scripts/test-csv-baseline.mjs scripts/test-validation-plans.mjs",
+    "test:depth": "node --test scripts/test-economic-diagnosis.mjs scripts/test-csv-baseline.mjs scripts/test-validation-plans.mjs scripts/test-public-receipt.mjs",
     "test:loops": "node --test scripts/test-task-loops.mjs"
   },
   "dependencies": {
